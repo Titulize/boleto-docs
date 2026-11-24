@@ -26,10 +26,10 @@ O formato do `versions.toml` é próprio porque o Gradle rejeita chaves desconhe
 
 | Repositório (alvo) | Arquivos gerados |
 |---|---|
-| `boleto-backend` (`backend`) | `gradle/libs.versions.toml`, `gradle/wrapper/gradle-wrapper.properties` (com checksum), `.node-version`, `mise.toml` (Java e Node, o Node para o commitlint), `.platform/versions.env` (imagens, inclusive `MAILPIT_IMAGE` desde a `v0.6.0`, para os testes de e-mail), bloco de `ARG` no `Dockerfile` |
+| `boleto-backend` (`backend`) | `gradle/libs.versions.toml`, `gradle/wrapper/gradle-wrapper.properties` (com checksum da distribuição), `.node-version`, `mise.toml` (Java e Node, o Node para o commitlint), `.platform/versions.env` (imagens, inclusive `MAILPIT_IMAGE` desde a `v0.6.0`, para os testes de e-mail, e `GRADLE_WRAPPER_SHA256` desde a `v0.7.0`), bloco de `ARG` no `Dockerfile`. O `check` também confere o `gradle/wrapper/gradle-wrapper.jar` ([Gradle wrapper](#gradle-wrapper)). O catálogo ganha o appender do Logback para OTLP (`otel-logback-appender`, desde a `v0.7.0`) |
 | `boleto-frontend` (`frontend`) | `.node-version`, `mise.toml` (Node), versões dos pacotes no `package.json`, `.platform/versions.env`, bloco de `ARG` no `Dockerfile` |
 | `boleto-migrations` (`migrations`) | `.platform/versions.env`, `.platform/flyway-jars.lock` (JARs do Flyway com sha256), `.node-version`, `mise.toml` (Node, para o commitlint), bloco de `ARG` (imagens, Flyway e Squawk) no `Dockerfile`, bloco de imagens (`x-images`, só o PostgreSQL) no `compose.test.yml` |
-| `boleto-docs` (`docs`) | `.platform/versions.env` (usado pelo [bootstrap](./ambiente-do-dev.md)), `mise.toml` (Node), bloco de `ARG` em `docker/docs.Dockerfile`, bloco de imagens (`x-images`) no `docker-compose.yml` do [Compose de desenvolvimento](./compose-dev.md), versões em `site/package.json` |
+| `boleto-docs` (`docs`) | `.platform/versions.env` (usado pelo [bootstrap](./ambiente-do-dev.md), com `GRADLE_WRAPPER_SHA256` e `OTEL_LGTM_IMAGE`), `mise.toml` (Node), bloco de `ARG` em `docker/docs.Dockerfile`, bloco de imagens (`x-images`, com o `otel-lgtm` do profile `observability` desde a `v0.7.0`) no `docker-compose.yml` do [Compose de desenvolvimento](./compose-dev.md), versões em `site/package.json` |
 
 Nos Dockerfiles e no `docker-compose.yml`, o bloco entre `# >>> platform-versions` e `# <<< platform-versions` é gerado. Não edite à mão. O `npm run sync:check` falha se algum bloco divergir do `versions.toml`. Os arquivos que recebem blocos ficam listados no `.platform/lock.json` (`dockerfiles` e `composeFiles`).
 
@@ -64,6 +64,24 @@ node .platform/sync-versions.mjs update --tag v0.3.0
 O `check` falha quando um arquivo gerado foi editado à mão, quando a cópia do `versions.toml` não confere com o sha256 do lock, ou (com `--remote`) quando a tag no GitHub mudou depois de fixada.
 
 No `boleto-docs` os comandos são `npm run sync` e `npm run sync:check`.
+
+### Gradle wrapper
+
+Em `[tools.gradle]` ficam, além de `version` e da distribuição (`distribution_url` e `distribution_sha256`), o jar do Gradle wrapper:
+
+| Campo | Para que serve |
+|---|---|
+| `wrapper_url` | O `gradle-wrapper.jar` da versão, em `services.gradle.org`. Acrescente `.sha256` para a soma publicada pelo Gradle |
+| `wrapper_sha256` | O sha256 do jar. Vira `GRADLE_WRAPPER_SHA256` no `.platform/versions.env`, é gravado no editor pelo [bootstrap](./ambiente-do-dev.md#aviso-de-segurança-do-gradle-wrapper-no-editor) e confere o jar do `boleto-backend` |
+
+O `npm run validate` exige os dois campos (URL `https` e 64 caracteres hexadecimais). A sincronização não troca o jar, porque ele é binário. No alvo `backend`, o `check` compara o sha256 de `gradle/wrapper/gradle-wrapper.jar` com `wrapper_sha256` e falha com a instrução para regenerar o jar. A CI do `boleto-docs` compara `wrapper_sha256` com `<wrapper_url>.sha256`, publicado pelo Gradle. A CI do `boleto-backend` continua com `gradle/actions/wrapper-validation` ([ADR 0061](../adr/0061-checksum-do-gradle-wrapper-no-editor.md)).
+
+### Trocando a versão do Gradle
+
+1. No `boleto-docs`, atualize em `[tools.gradle]` o `version`, a `distribution_url`, a `distribution_sha256`, a `wrapper_url` e o `wrapper_sha256`. As somas vêm de `<url>.sha256` e de [gradle.org/release-checksums](https://gradle.org/release-checksums/).
+2. Rode `npm run validate`, `npm run sync` e `npm test`, abra o PR e crie a tag depois do merge.
+3. No `boleto-backend`, rode `node .platform/sync-versions.mjs update --tag vX.Y.Z` e depois `./gradlew wrapper --gradle-version <versão>` para regenerar o `gradle-wrapper.jar`. O `node .platform/sync-versions.mjs check` só passa quando o jar novo tem o `wrapper_sha256` do `versions.toml`.
+4. Nas máquinas dos devs, o próximo `bootstrap install` (ou `bootstrap editor-config`) acrescenta o hash novo ao editor. Os hashes antigos ficam.
 
 ### Flyway e Squawk
 

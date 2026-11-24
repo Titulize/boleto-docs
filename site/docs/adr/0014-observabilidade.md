@@ -20,6 +20,7 @@ Actuator, Micrometer e OpenTelemetry no backend, com logs em JSON e `traceId` em
 - Os mesmos sinais em desenvolvimento e produção.
 - O profile `observability` consome memória, então é opcional.
 - Logs nunca contêm dados pessoais sem máscara (ver [ADR 0015](./0015-lgpd.md)).
+- A instrumentação, as métricas e o profile `observability` foram detalhados no Task 11, nos [ADR 0057](./0057-instrumentacao-micrometer-tracing-e-otlp.md), [ADR 0058](./0058-metricas-proprias-rotulos-e-dashboard.md) e [ADR 0059](./0059-profile-observability-otel-lgtm.md). A decisão deste ADR não mudou.
 
 ## Alternativas consideradas
 

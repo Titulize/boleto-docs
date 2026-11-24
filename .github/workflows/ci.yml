@@ -28,6 +28,16 @@ jobs:
       - name: Arquivos derivados em dia com o versions.toml
         run: npm run sync:check
       - run: npm test
+      # O sha256 do gradle-wrapper.jar do versions.toml precisa ser o publicado pelo Gradle (ADR 0061).
+      - name: wrapper_sha256 confere com o publicado em services.gradle.org
+        run: |
+          url="$(sed -n 's/^wrapper_url = "\(.*\)"$/\1/p' versions.toml)"
+          want="$(sed -n 's/^wrapper_sha256 = "\(.*\)"$/\1/p' versions.toml)"
+          test -n "$url" && test -n "$want"
+          got="$(curl --fail --silent --show-error --location --retry 3 --retry-delay 5 "$url.sha256" | tr -d '[:space:]')"
+          echo "versions.toml: $want"
+          echo "publicado:     $got"
+          test "$got" = "$want"
 
   bootstrap-linux:
     name: Bootstrap (Linux)
@@ -37,12 +47,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: ShellCheck
         run: |
-          shellcheck --shell=bash bootstrap/bootstrap.sh bootstrap/tests/hook.tests.sh
+          shellcheck --shell=bash bootstrap/bootstrap.sh bootstrap/tests/hook.tests.sh bootstrap/tests/editor.tests.sh
           shellcheck --shell=sh bootstrap/hooks/commit-msg.sh
       - name: Sintaxe dos scripts PowerShell
         shell: pwsh
         run: |
-          foreach ($f in 'bootstrap/bootstrap.ps1', 'bootstrap/tests/path.tests.ps1', 'bootstrap/tests/hook.tests.ps1') {
+          foreach ($f in 'bootstrap/bootstrap.ps1', 'bootstrap/tests/path.tests.ps1', 'bootstrap/tests/hook.tests.ps1', 'bootstrap/tests/editor.tests.ps1') {
             $errs = $null; $tokens = $null
             $null = [System.Management.Automation.Language.Parser]::ParseFile("$PWD/$f", [ref]$tokens, [ref]$errs)
             if ($errs.Count -gt 0) { $errs | ForEach-Object { Write-Error "${f}: $($_.Message)" }; exit 1 }
@@ -61,6 +71,8 @@ jobs:
         run: BOLETO_DEV_HOME="$RUNNER_TEMP/boleto-dev" bash bootstrap/bootstrap.sh doctor --editor none
       - name: Hook commit-msg (cenários)
         run: BOLETO_DEV_HOME="$RUNNER_TEMP/boleto-dev" bash bootstrap/tests/hook.tests.sh
+      - name: Configuração do editor, checksum do Gradle wrapper (cenários)
+        run: BOLETO_DEV_HOME="$RUNNER_TEMP/boleto-dev" bash bootstrap/tests/editor.tests.sh
       # O runner é descartável: daqui em diante o install grava de verdade nos arquivos do shell.
       - name: Instalar no local padrão (persistente) e conferir em shell novo
         run: |
@@ -114,6 +126,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap/tests/hook.tests.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Configuração do editor, checksum do Gradle wrapper (cenários, PowerShell 7 e 5.1)
+        shell: powershell
+        run: |
+          $env:BOLETO_DEV_HOME = Join-Path $env:RUNNER_TEMP 'boleto-dev'
+          pwsh -NoProfile -File bootstrap/tests/editor.tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap/tests/editor.tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Testes da lógica de PATH (PowerShell 7 e 5.1)
         shell: powershell
         run: |
@@ -155,10 +175,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Configuração do compose (padrão e profile docs)
+      - name: Configuração do compose (padrão e profiles docs e observability)
         run: |
           docker compose config -q
           docker compose --profile docs config -q
+          docker compose --profile observability config -q
+          # O up padrão não inclui o otel-lgtm; só o profile observability o traz (ADR 0059).
+          test "$(docker compose config --services | sort | tr '\n' ' ')" = "backend flyway mailpit postgres valkey "
+          docker compose --profile observability config --services | grep -qx otel-lgtm
+          # A CI não sobe o otel-lgtm (imagem grande e limite de downloads do Docker Hub): valida só a configuração.
+          docker compose --profile observability config --images | grep -q '^docker.io/grafana/otel-lgtm:0.41.1@sha256:'
       # O PostgreSQL (public.ecr.aws) falhou com "Data limit exceeded" no commit 6650ff5 e o Valkey
       # e o Mailpit (docker.io) têm limite de pulls anônimos (ADR 0006). As imagens ficam em cache.
       # Os serviços flyway e backend sobem no `up` padrão, mas a CI não tem acesso aos repositórios

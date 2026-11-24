@@ -67,3 +67,8 @@ Para propor uma decisão, copie o [modelo](./0000-modelo.md).
 | [0054](./0054-cpf-criptografado-e-blind-index.md) | CPF criptografado e blind index | Aceito |
 | [0055](./0055-mascara-de-dados-pessoais-nos-logs.md) | Máscara de dados pessoais nos logs | Aceito |
 | [0056](./0056-v3-cpf-do-usuario.md) | V3: CPF do usuário | Aceito |
+| [0057](./0057-instrumentacao-micrometer-tracing-e-otlp.md) | Instrumentação com Micrometer Tracing e OTLP | Aceito |
+| [0058](./0058-metricas-proprias-rotulos-e-dashboard.md) | Métricas próprias, rótulos e dashboard | Aceito |
+| [0059](./0059-profile-observability-otel-lgtm.md) | Profile observability com otel-lgtm | Aceito |
+| [0060](./0060-erros-do-spring-em-portugues.md) | Erros herdados do Spring em português | Aceito |
+| [0061](./0061-checksum-do-gradle-wrapper-no-editor.md) | Checksum do Gradle wrapper no editor | Aceito |
