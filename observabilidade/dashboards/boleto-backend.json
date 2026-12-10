@@ -847,6 +847,34 @@
         "dedupStrategy": "none",
         "prettifyLogMessage": false
       }
+    },
+    {
+      "id": 15,
+      "type": "traces",
+      "title": "Trace no Tempo (por traceId)",
+      "description": "Exibe o trace do Tempo correspondente ao traceId digitado na variável do topo. Navegação a partir dos logs do painel acima.",
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceId",
+          "query": "$traceId",
+          "refId": "A"
+        }
+      ],
+      "options": {}
     }
   ]
 }

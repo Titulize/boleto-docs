@@ -43,7 +43,8 @@ test('só referencia os datasources prometheus, loki e tempo, por uid', () => {
   visit(dash);
   assert.ok(uids.size > 0);
   for (const uid of uids) assert.ok(['prometheus', 'loki', 'tempo'].includes(uid), `datasource inesperado: ${uid}`);
-  assert.ok(uids.has('prometheus') && uids.has('loki'));
+  assert.ok(uids.has('prometheus') && uids.has('loki') && uids.has('tempo'),
+    'dashboard deve referenciar prometheus, loki e tempo');
 });
 
 test('tem os painéis pedidos: latência, erros, logins, bloqueios, limites, falha de e-mail e logs', () => {
