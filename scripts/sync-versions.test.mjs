@@ -136,6 +136,40 @@ test('check detecta arquivo gerado editado e o sync corrige', async () => {
   assert.deepEqual(await check(root), []);
 });
 
+test('check confere o jar do Gradle wrapper com o wrapper_sha256 (jar igual passa, jar trocado falha)', async () => {
+  const jar = Buffer.from('conteudo-de-teste-do-wrapper');
+  const toml = realToml.replace(/wrapper_sha256 = "[0-9a-f]{64}"/, `wrapper_sha256 = "${sha256(jar)}"`);
+  const src = makeSourceClone('v9.9.9', toml);
+  const root = tmp('backend');
+  await update(root, { tag: 'v9.9.9', target: 'backend', fromDir: src, init: true });
+  assert.match(readFileSync(join(root, '.platform/versions.env'), 'utf8'), new RegExp(`^GRADLE_WRAPPER_SHA256=${sha256(jar)}$`, 'm'));
+
+  assert.deepEqual(await check(root), [], 'sem o jar não há o que conferir');
+  const jarPath = join(root, 'gradle/wrapper/gradle-wrapper.jar');
+  mkdirSync(dirname(jarPath), { recursive: true });
+  writeFileSync(jarPath, jar);
+  assert.deepEqual(await check(root), []);
+
+  writeFileSync(jarPath, Buffer.from('jar-trocado'));
+  const problems = await check(root);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /gradle-wrapper\.jar não confere com o wrapper_sha256 do versions\.toml/);
+  assert.match(problems[0], /\.\/gradlew wrapper --gradle-version 9\.9\.2/);
+  assert.deepEqual(sync(root), [], 'o sync não troca o jar');
+  assert.equal((await check(root)).length, 1);
+});
+
+test('o boleto-docs não confere jar de wrapper (o alvo docs não tem Gradle)', async () => {
+  const root = tmp('docs');
+  for (const f of ['.platform/lock.json', '.platform/versions.env', 'mise.toml', 'versions.toml', 'docker-compose.yml', 'docker/docs.Dockerfile', 'site/package.json']) {
+    mkdirSync(dirname(join(root, f)), { recursive: true });
+    cpSync(join(repoRoot, f), join(root, f));
+  }
+  mkdirSync(join(root, 'gradle/wrapper'), { recursive: true });
+  writeFileSync(join(root, 'gradle/wrapper/gradle-wrapper.jar'), 'qualquer');
+  assert.deepEqual(await check(root), []);
+});
+
 test('check detecta versions.toml local adulterado (sha256 do lock)', async () => {
   const src = makeSourceClone('v9.9.9');
   const root = tmp('backend');
@@ -254,6 +288,8 @@ test('o env do boleto-docs traz tudo que o bootstrap precisa', () => {
     'JAVA_CORRETTO_BUILD',
     'NODE_VERSION',
     'GRADLE_VERSION',
+    'GRADLE_WRAPPER_SHA256',
+    'OTEL_LGTM_IMAGE',
     'MISE_VERSION',
     'MISE_URL_LINUX_X64',
     'MISE_SHA256_LINUX_ARM64',

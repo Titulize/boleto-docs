@@ -6,6 +6,7 @@
   install   (padrão) instala o mise, Java e Node nas versões do versions.toml,
             configura o PATH e o JAVA_HOME do usuário e instala as extensões do Kiro e do VS Code.
   doctor    só diagnostica, sem alterar nada. Sai com código 1 se algo essencial faltar.
+  editor-config   só grava no settings.json do editor o sha256 do gradle-wrapper.jar (ver abaixo).
 
   Requisito: Docker Desktop (com Compose) e Git já instalados. O resto este script instala.
 
@@ -15,11 +16,17 @@
   commitlint do boleto-docs (npm ci, uma vez). O doctor mostra o estado do hook (ADR 0043).
   Rode o install no checkout principal do boleto-docs, não num worktree.
 
+  O install também grava, no settings.json do editor, o sha256 do gradle-wrapper.jar do versions.toml
+  (java.imports.gradle.wrapper.checksums), para a extensão Java não alertar que o wrapper é malicioso.
+  Grava em <pasta do workspace>\.vscode\settings.json e, se o boleto-backend existir, em
+  <boleto-backend>\.vscode\settings.json. Só acrescenta a entrada: nada do arquivo é sobrescrito
+  (ADR 0061). -Editor none pula esta etapa. A variável BOLETO_WORKSPACE_DIR troca a pasta do workspace.
+
   A variável de ambiente BOLETO_DEV_HOME instala tudo dentro de uma pasta, isolado
   (útil para testes). Implica -NoPersist e não pode ser combinada com -InstallDir.
 
 .PARAMETER Command
-  install ou doctor.
+  install, doctor ou editor-config.
 
 .PARAMETER NoPersist
   Não altera o PATH/JAVA_HOME do usuário nem a configuração global do mise.
@@ -44,7 +51,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('install', 'doctor')]
+  [ValidateSet('install', 'doctor', 'editor-config')]
   [string]$Command = 'install',
   [switch]$NoPersist,
   [string]$InstallDir = '',
@@ -58,7 +65,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Split-Path -Parent $ScriptDir
-$WorkspaceDir = Split-Path -Parent $RepoRoot
+$WorkspaceDir = if ($env:BOLETO_WORKSPACE_DIR) { (Resolve-Path $env:BOLETO_WORKSPACE_DIR).Path } else { Split-Path -Parent $RepoRoot }
 $EnvFile = Join-Path $RepoRoot '.platform\versions.env'
 $ExtFile = Join-Path $ScriptDir 'extensions.txt'
 $GithubOrg = 'Titulize'
@@ -89,7 +96,7 @@ function Read-Versions {
     $i = $line.IndexOf('=')
     if ($i -gt 0) { $v[$line.Substring(0, $i)] = $line.Substring($i + 1).Trim() }
   }
-  foreach ($k in 'JAVA_MAJOR', 'JAVA_CORRETTO_BUILD', 'NODE_VERSION', 'GRADLE_VERSION', 'MISE_VERSION', 'MISE_URL_WINDOWS_X64', 'MISE_SHA256_WINDOWS_X64') {
+  foreach ($k in 'JAVA_MAJOR', 'JAVA_CORRETTO_BUILD', 'NODE_VERSION', 'GRADLE_VERSION', 'GRADLE_WRAPPER_SHA256', 'MISE_VERSION', 'MISE_URL_WINDOWS_X64', 'MISE_SHA256_WINDOWS_X64') {
     if (-not $v[$k]) { Stop-Bootstrap "variável $k ausente em $EnvFile. Rode: npm run sync" }
   }
   return $v
@@ -397,6 +404,41 @@ function Sync-Repos {
   }
 }
 
+# --- configuração do editor: checksum do Gradle wrapper (ADR 0061) ----------
+
+# install e editor-config: grava o hash nos settings.json. doctor: só confere (aviso se faltar).
+function Sync-EditorChecksum($mode, $V) {
+  # Chamadas nativas aqui escrevem no stderr. No Windows PowerShell 5.1, stderr redirecionado
+  # com EAP=Stop vira erro fatal, então estas funções usam Continue e checam LASTEXITCODE.
+  $ErrorActionPreference = 'Continue'
+  Write-Step 'Aviso de segurança do Gradle wrapper no editor'
+  if ($mode -ne 'config' -and $Editor -eq 'none') { Write-Info '-Editor none: configuração do editor ignorada'; return }
+  $sha = $V.GRADLE_WRAPPER_SHA256
+  $node = ''
+  $nodeHome = Get-NodeHome $V
+  if ($nodeHome) { $node = Join-Path $nodeHome 'node.exe' }
+  elseif (Get-Command node -ErrorAction SilentlyContinue) { $node = (Get-Command node).Source }
+  if (-not $node) { Write-Warn 'sem Node para gravar a configuração do editor. Rode: bootstrap\bootstrap.ps1 install'; return }
+  $files = @(Join-Path $WorkspaceDir '.vscode\settings.json')
+  if (Test-Path (Join-Path $WorkspaceDir 'boleto-backend\.git')) { $files += (Join-Path $WorkspaceDir 'boleto-backend\.vscode\settings.json') }
+  $tool = Join-Path $RepoRoot 'scripts\editor-settings.mjs'
+  foreach ($f in $files) {
+    if ($mode -eq 'doctor') {
+      & $node $tool check --file $f --sha $sha *> $null
+      if ($LASTEXITCODE -eq 0) { Write-Ok "${f}: wrapper do Gradle permitido" }
+      else { Write-Warn "${f}: wrapper do Gradle sem permissão no editor. Rode: bootstrap\bootstrap.ps1 install" }
+      continue
+    }
+    # O Node escreve em UTF-8; sem isto o console (OEM) mostra os acentos errados.
+    $prevEnc = [Console]::OutputEncoding
+    try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+    $out = (& $node $tool apply --file $f --sha $sha 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    $code = $LASTEXITCODE
+    try { [Console]::OutputEncoding = $prevEnc } catch { }
+    if ($code -eq 0) { Write-Ok $out } else { Write-Warn "$out (código $code)" }
+  }
+}
+
 # --- hook commit-msg (ADR 0043) ----------------------------------------------
 
 $HookMark = '# boleto-hook: commit-msg'
@@ -629,12 +671,19 @@ switch ($Command) {
     Set-UserEnvironment $V
     Sync-EditorExtensions 'install'
     Sync-Repos
+    Sync-EditorChecksum 'install' $V
     Sync-Hooks 'install' $V
     Write-Step 'Verificação final'
     $script:Fails = 0; $script:Warns = 0
     Test-Prereqs
     Test-Tools $V
+    Sync-EditorChecksum 'doctor' $V
     Sync-Hooks 'doctor' $V
+    Write-Summary
+  }
+  'editor-config' {
+    Find-Mise
+    Sync-EditorChecksum 'config' $V
     Write-Summary
   }
   'doctor' {
@@ -642,6 +691,7 @@ switch ($Command) {
     Test-Tools $V
     Sync-EditorExtensions 'doctor'
     Sync-Repos
+    Sync-EditorChecksum 'doctor' $V
     Sync-Hooks 'doctor' $V
     Write-Summary
   }

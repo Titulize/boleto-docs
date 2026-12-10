@@ -106,6 +106,36 @@ test('o backend sobe sem profile, em 127.0.0.1, depois do banco saudável e da m
   assert.match(backend.text, /^ {6}SPRING_DATASOURCE_USERNAME:\s*boleto_app\s*$/m);
 });
 
+test('o otel-lgtm só sobe no profile observability, com imagem por digest, Grafana em 127.0.0.1 e login', () => {
+  const lgtm = services().find((s) => s.name === 'otel-lgtm');
+  assert.ok(lgtm, 'serviço otel-lgtm ausente');
+  assert.match(lgtm.text, /^ {4}profiles:\s*\[observability\]\s*$/m, 'fora do up padrão (ADR 0059)');
+  assert.ok(!padrao().some((s) => s.name === 'otel-lgtm'));
+  const m = lgtm.text.match(/^ {4}image:\s*\*([a-z0-9-]+)\s*$/m);
+  assert.ok(m && anchors.has(m[1]), 'imagem deve vir de uma âncora do bloco gerado');
+  assert.match(anchors.get(m[1]), /^docker\.io\/grafana\/otel-lgtm:[^@]+@sha256:[0-9a-f]{64}$/);
+  assert.match(lgtm.text, /^ {6}- '127\.0\.0\.1:\$\{GRAFANA_PORT:-3001\}:3000'\s*$/m);
+  // As portas OTLP (4317 e 4318) ficam só na rede interna do Compose.
+  assert.doesNotMatch(lgtm.text, /4317|4318/);
+  assert.match(lgtm.text, /^ {6}GF_AUTH_ANONYMOUS_ENABLED:\s*'false'\s*$/m, 'Grafana exige login');
+  assert.match(lgtm.text, /^ {6}GF_SECURITY_ADMIN_PASSWORD:\s*\$\{GRAFANA_ADMIN_PASSWORD:-[^}]+\}\s*$/m);
+  assert.match(lgtm.text, /^ {4}healthcheck:/m);
+  assert.match(lgtm.text, /^ {6}- lgtm_data:\/data\s*$/m);
+  assert.match(lgtm.text, /^ {6}- \.\/observabilidade\/dashboards:\/otel-lgtm\/boleto-dashboards:ro\s*$/m);
+  assert.match(lgtm.text, /^ {6}- \.\/observabilidade\/provisionamento\/dashboards\.yaml:\/otel-lgtm\/grafana\/conf\/provisioning\/dashboards\/boleto\.yaml:ro\s*$/m);
+  assert.match(compose, /^ {2}lgtm_data:\s*$/m);
+});
+
+test('o backend só envia telemetria quando BOLETO_OTEL_ATIVO=true (padrão false) e o endpoint é interno', () => {
+  const backend = services().find((s) => s.name === 'backend');
+  assert.match(backend.text, /^ {6}BOLETO_OTEL_ATIVO:\s*\$\{BOLETO_OTEL_ATIVO:-false\}\s*$/m);
+  assert.equal(example.get('BOLETO_OTEL_ATIVO'), 'false');
+  assert.match(backend.text, /^ {6}OTEL_EXPORTER_OTLP_ENDPOINT:\s*http:\/\/otel-lgtm:4318\s*$/m);
+  const dependsOn = backend.text.match(/^ {4}depends_on:\s*\n((?: {6,}\S.*\n?)+)/m);
+  assert.ok(dependsOn, 'bloco depends_on do backend não encontrado');
+  assert.doesNotMatch(dependsOn[1], /otel-lgtm/, 'o backend não depende do otel-lgtm (opcional)');
+});
+
 test('toda imagem de infraestrutura vem de uma âncora do bloco gerado, com digest', () => {
   for (const s of infra()) {
     const m = s.text.match(/^ {4}image:\s*(.+)$/m);

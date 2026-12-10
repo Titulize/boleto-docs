@@ -52,5 +52,5 @@ O backend conecta com uma role sem permissão de DDL e sem `BYPASSRLS`. Só o `b
 
 | Ambiente | PostgreSQL e Valkey | E-mail | Observabilidade |
 |---|---|---|---|
-| Desenvolvimento | Containers no Docker Compose (`docker-compose.yml` na raiz do `boleto-docs`, portas só em `127.0.0.1`, ver [Compose de desenvolvimento](../guias/compose-dev.md)); a migração e o backend sobem no `docker compose up -d` padrão | Mailpit | Grafana LGTM (profile opcional, Task 11) |
+| Desenvolvimento | Containers no Docker Compose (`docker-compose.yml` na raiz do `boleto-docs`, portas só em `127.0.0.1`, ver [Compose de desenvolvimento](../guias/compose-dev.md)); a migração e o backend sobem no `docker compose up -d` padrão | Mailpit | Grafana LGTM (profile opcional `observability`, Grafana em `127.0.0.1:3001`; métricas, traces e logs por OTLP, só com `BOLETO_OTEL_ATIVO=true`; [ADR 0057](../adr/0057-instrumentacao-micrometer-tracing-e-otlp.md) e [ADR 0059](../adr/0059-profile-observability-otel-lgtm.md)) |
 | AWS (futuro) | RDS ou Aurora Serverless e ElastiCache for Valkey | Amazon SES | CloudWatch e X-Ray |

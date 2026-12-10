@@ -60,9 +60,9 @@ br.com.titulize.boleto
 | `auth` | só `package-info.java` até o Task 8. O Task 9 acrescenta login, refresh, logout, `/auth/me`, assumir empresa, limites, filtro que liga o `ContextoTenant` a partir do JWT e administrador inicial. Task 10: `SenhaController` (`definir-senha` e `esqueci-senha`, públicos), `DefinirSenhaServico`, `RecuperacaoDeSenhaServico` e `RecuperacaoAssincrona`, e o ouvinte `EnvioDeEmailDeSenha` do evento `TokenDeUsuarioEmitido`. É o único autorizado a ligar o `ContextoTenant` ([Autenticação](./autenticacao.md)) | `usuarios`, `empresas`, `shared` |
 | `shared.seguranca` | Task 9: `RequerPermissao`, `Acao` e `Telas` ([ADR 0048](../adr/0048-permissoes-por-anotacao-e-assumir-empresa.md)) | |
 | `shared.tenant` | `ContextoTenant`, `ContextoTenantAusenteException`, `TenantIdResolver`, `TenantJpaDialect`, `TenantConfig` | |
-| `shared.erro` | `CodigoErro`, `ErroNegocio`, `ManipuladorDeErros` | |
-| `shared.log` | `TraceIdFilter`. Task 10: `MascaraDeDados` (e-mail, CPF e nome para log, [ADR 0055](../adr/0055-mascara-de-dados-pessoais-nos-logs.md)) | |
+| `shared.erro` | `CodigoErro`, `ErroNegocio`, `ManipuladorDeErros` (Task 11: `title` e `detail` dos erros herdados do Spring em português, [ADR 0060](../adr/0060-erros-do-spring-em-portugues.md)) | |
+| `shared.log` | `TraceIdFilter` (desde o Task 11 lê o `traceId` do span do Micrometer Tracing em vez de gerar um, [ADR 0057](../adr/0057-instrumentacao-micrometer-tracing-e-otlp.md)). Task 10: `MascaraDeDados` (e-mail, CPF e nome para log, [ADR 0055](../adr/0055-mascara-de-dados-pessoais-nos-logs.md)) | |
 | `shared.pii` | Task 10: `CifradorDeCampo` (AES-256-GCM), `IndiceCego` (HMAC-SHA256), `PiiProperties` e `PiiConfig`. Único lugar que usa `javax.crypto` ([ADR 0054](../adr/0054-cpf-criptografado-e-blind-index.md)) | |
-| `shared.email` | Task 10: `EnviadorDeEmail` (interface), `EnviadorSmtp` (JavaMail), `ModeloDeEmail` e `EmailProperties` ([ADR 0053](../adr/0053-email-smtp-link-e-modelos.md)) | |
+| `shared.email` | Task 10: `EnviadorDeEmail` (interface), `EnviadorSmtp` (JavaMail), `ModeloDeEmail` e `EmailProperties` ([ADR 0053](../adr/0053-email-smtp-link-e-modelos.md)). Task 11: `MetricasDeEmail` (`boleto.email.envio`, [ADR 0058](../adr/0058-metricas-proprias-rotulos-e-dashboard.md)) | |
 
 A regra `contextoTenantSoLigadoPeloAuth` do `ArquiteturaTest` só admite `ContextoTenant.executar` e `chamar` em `..auth..` e `..shared.tenant..`. Detalhes em [Multi-tenancy e auditoria](./multitenancy-e-auditoria.md) e [Erros da API](./erros-da-api.md).

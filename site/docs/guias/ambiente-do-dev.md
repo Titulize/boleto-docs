@@ -44,8 +44,9 @@ O comando `install` (padrão) faz, em ordem:
    - **Windows:** `JAVA_HOME` e `PATH` do usuário, e a ativação do mise no perfil do PowerShell.
    - **Linux e macOS:** um bloco no `.bashrc`, `.profile` (e `.zshrc`) com o `PATH` e o `JAVA_HOME`.
 5. Instala as extensões no Kiro e no VS Code que forem encontrados (comandos `kiro` e `code` no PATH).
-6. Instala o commitlint do `boleto-docs` (uma vez) e grava o [hook `commit-msg`](#hook-de-commit-commitlint) nos repositórios presentes.
-7. Diagnostica o resultado.
+6. Grava no editor o [checksum do Gradle wrapper](#aviso-de-segurança-do-gradle-wrapper-no-editor), para a extensão Java não alertar que o `gradle-wrapper.jar` é malicioso.
+7. Instala o commitlint do `boleto-docs` (uma vez) e grava o [hook `commit-msg`](#hook-de-commit-commitlint) nos repositórios presentes.
+8. Diagnostica o resultado.
 
 O script é idempotente: rodar de novo não reinstala nem duplica configuração.
 
@@ -72,7 +73,7 @@ MIGRATIONS_CONTEXT=/caminho/para/boleto-migrations ./gradlew test
 | `-InstallDir <pasta>` / `--install-dir <pasta>` | Instala tudo nessa pasta e aponta o ambiente para ela (veja abaixo) |
 | `-NoPersist` / `--no-persist` | Não altera variáveis do usuário, arquivos do shell nem o padrão global do mise |
 | `-Clone` / `--clone` | Clona os repositórios que faltarem ao lado do `boleto-docs` (exige acesso ao GitHub) |
-| `-Editor kiro\|code\|none` / `--editor ...` | Escolhe o editor das extensões (padrão: os que forem encontrados) |
+| `-Editor kiro\|code\|none` / `--editor ...` | Escolhe o editor das extensões (padrão: os que forem encontrados). `none` também pula a gravação do checksum do Gradle wrapper |
 
 ## Escolhendo a pasta de instalação
 
@@ -125,6 +126,25 @@ O `install` grava um hook Git `commit-msg` em cada repositório que estiver ao l
 - **Pular o hook.** `git commit --no-verify` (ou `-n`) pula o `commit-msg`. O `doctor` não detecta isso. A barreira seguinte é o job `Conventional Commits` da CI, que reprova o PR com mensagem fora do padrão.
 
 Verificação rápida de uma série de commits, como a CI faz: `npx commitlint --from origin/main --to HEAD`.
+## Aviso de segurança do Gradle wrapper no editor
+
+A extensão Java do Kiro e do VS Code (`redhat.java`) confere o `gradle/wrapper/gradle-wrapper.jar` de cada projeto e mostra "Security Warning! The gradle wrapper ... could be malicious" quando o sha256 do jar não está na lista `java.imports.gradle.wrapper.checksums` do editor. O jar do `boleto-backend` é o oficial do Gradle: o `versions.toml` guarda o sha256 dele em `[tools.gradle]` (`wrapper_sha256`, com `wrapper_url`), a CI do `boleto-docs` o compara com o publicado em `services.gradle.org` e a CI do backend o valida com `gradle/actions/wrapper-validation`. A decisão está no [ADR 0061](../adr/0061-checksum-do-gradle-wrapper-no-editor.md).
+
+O `install` grava esse hash no editor, sem sobrescrever nada que você já tem:
+
+| Arquivo | Vale para quem abre |
+|---|---|
+| `<pasta ao lado dos repositórios>/.vscode/settings.json` | a pasta que contém os quatro repositórios (o `boleto-docs`, o `boleto-backend` e os outros) |
+| `<boleto-backend>/.vscode/settings.json` (só se o repositório existir) | só o `boleto-backend` |
+
+- **Só acrescenta.** A entrada `{ "sha256": "...", "allowed": true }` entra em `java.imports.gradle.wrapper.checksums`. Outras chaves, comentários e hashes que você já confiou ficam como estão, com o mesmo recuo e fim de linha. O arquivo é lido como JSONC (comentários e vírgula final valem).
+- **Idempotente.** Se o hash já está permitido, o arquivo não muda. Se você marcou o hash com `"allowed": false`, a decisão é sua e o script não altera nada (mostra um aviso).
+- **Arquivo que não é JSON válido.** O script não toca nele, mostra um aviso e o `install` segue. Corrija o arquivo e rode de novo, ou acrescente a entrada à mão.
+- **Troca de versão do Gradle.** O hash novo é acrescentado e os antigos ficam (continuam legítimos para branches e tags antigas). Veja [Versões centrais](./versoes.md#trocando-a-versão-do-gradle).
+- **Só a configuração.** Para gravar só isto, sem instalar mais nada: `bootstrap/bootstrap.sh editor-config` ou `.\bootstrap\bootstrap.ps1 editor-config`. A variável `BOLETO_WORKSPACE_DIR` troca a pasta ao lado dos repositórios (os testes a usam, com uma pasta temporária).
+- **Diagnóstico.** O `doctor` mostra `[ OK ]` por arquivo com o hash permitido e `[WARN]` quando falta. Depois de gravar, reinicie o editor.
+- O `.vscode/` do `boleto-backend` não vai para o git (o `.gitignore` do backend o ignora): é configuração da sua máquina.
+
 ## Diagnóstico: `doctor`
 
 ```powershell
@@ -146,6 +166,7 @@ O `doctor` não altera nada. Mostra `[ OK ]`, `[WARN]` ou `[FAIL]` para cada ite
 | `java`, `JAVA_HOME` e `node` do terminal atual | | apontam para outra versão ou outra pasta de instalação |
 | Variáveis do usuário (com `-InstallDir`, Windows) | | não apontam para a pasta escolhida |
 | Extensões do editor | | ausentes |
+| Checksum do Gradle wrapper no `settings.json` do editor (raiz do workspace e `boleto-backend`) | | ausente ou com `allowed: false` |
 | Repositórios ao lado do `boleto-docs` | | ausentes |
 | commitlint no `node_modules` do `boleto-docs` | ausente ou em versão diferente do `package.json` | |
 | Hook `commit-msg` de cada repositório presente | não instalado | desatualizado, `core.hooksPath` definido ou `commit-msg` de outro autor |
@@ -170,6 +191,7 @@ A CI roda, no Ubuntu (com ShellCheck) e no Windows PowerShell 5.1:
 - `install` no local padrão e com pasta escolhida, gravando no ambiente do usuário (o runner é descartável), e a conferência em um terminal novo;
 - no Windows, a troca de pasta, conferindo que o `PATH` não guarda entradas da anterior nem duplicadas;
 - no Windows, os testes da lógica de `PATH` (`bootstrap/tests/path.tests.ps1`) no PowerShell 7 e no 5.1;
+- a configuração do editor (checksum do Gradle wrapper): ShellCheck de `bootstrap/tests/editor.tests.sh` e a sintaxe de `bootstrap/tests/editor.tests.ps1`, depois `bootstrap/tests/editor.tests.sh` (Ubuntu) e `bootstrap/tests/editor.tests.ps1` (PowerShell 7 e 5.1, no Windows), cada um com um workspace temporário (`BOLETO_WORKSPACE_DIR`). Os cenários: arquivo inexistente, com comentários e outras chaves, já com o hash, com `allowed: false`, inválido, idempotência, e o `doctor` (aviso quando falta, confirmação depois, e `--editor none` pula). A lógica de mescla de JSONC tem testes de unidade em `scripts/editor-settings.test.mjs` (`npm test`);
 - o hook `commit-msg`: ShellCheck de `bootstrap/hooks/commit-msg.sh` (`--shell=sh`), de `bootstrap/bootstrap.sh` e de `bootstrap/tests/hook.tests.sh`, e a sintaxe dos três scripts PowerShell. A CI cria repositórios de teste ao lado do checkout (`boleto-backend` com um commit e `boleto-frontend` vazio), roda o `install` e então `bootstrap/tests/hook.tests.sh` (Ubuntu) e `bootstrap/tests/hook.tests.ps1` (PowerShell 7 e 5.1, no Windows). Os cenários: mensagem inválida recusada, linha de corpo de 101 colunas recusada e de 100 aceita, repositório vazio, worktree, `install` repetido sem mudar o hook, `commit-msg` alheio, `core.hooksPath`, hook removido (o `doctor` sai com 1 e o `install` restaura), Node gravado inexistente e `--no-verify`. O autoteste do `doctor` também roda nos passos `install` e `doctor` e cobre o `sh` do Git for Windows no runner.
 
 Na criação, o fluxo Linux também foi testado em um Amazon Linux 2023 limpo, com usuário comum sem `sudo`.

@@ -51,7 +51,7 @@ export const TARGETS = {
     packages: 'docs',
     dockerArgs: ['AL2023_IMAGE', 'NODE_VERSION', 'NODE_SHA256_X64', 'NODE_SHA256_ARM64'],
     // Imagens gravadas no bloco gerado do Compose (docker-compose.yml na raiz).
-    composeImages: ['postgres', 'valkey', 'mailpit'],
+    composeImages: ['postgres', 'valkey', 'mailpit', 'otel_lgtm'],
     files: [],
     defaults: {
       dockerfiles: ['docker/docs.Dockerfile'],
@@ -144,6 +144,7 @@ export function envPairs(data, targetName) {
       pairs.push(['JAVA_CORRETTO_BUILD', data.runtime.java.corretto_build]);
     } else if (v === 'gradle') {
       pairs.push(['GRADLE_VERSION', data.tools.gradle.version]);
+      pairs.push(['GRADLE_WRAPPER_SHA256', data.tools.gradle.wrapper_sha256]);
     } else if (v === 'mise') {
       const m = data.tools.mise;
       pairs.push(['MISE_VERSION', m.version]);
@@ -442,7 +443,22 @@ export async function check(root, { remote = false } = {}) {
       problems.push(`${o.path} (${o.kind}) está diferente do versions.toml`);
     }
   }
+  const wrapperProblem = checkWrapperJar(ctx);
+  if (wrapperProblem) problems.push(wrapperProblem);
   return problems;
+}
+
+/**
+ * O jar do Gradle wrapper é binário: a sincronização não o troca, só confere o sha256 contra o
+ * wrapper_sha256 do versions.toml (ADR 0061). Sem o jar no repositório, não há o que conferir.
+ */
+function checkWrapperJar(ctx) {
+  if (!TARGETS[ctx.lock.target].files.includes('wrapper')) return null;
+  const jar = join(ctx.root, 'gradle', 'wrapper', 'gradle-wrapper.jar');
+  if (!existsSync(jar)) return null;
+  const expected = ctx.data.tools.gradle.wrapper_sha256;
+  if (sha256(readFileSync(jar)) === expected) return null;
+  return `gradle/wrapper/gradle-wrapper.jar não confere com o wrapper_sha256 do versions.toml (rode ./gradlew wrapper --gradle-version ${ctx.data.tools.gradle.version} e atualize o versions.toml)`;
 }
 
 async function fetchRemote(tag, path) {

@@ -1,0 +1,17 @@
+# Provider de arquivos do Grafana para os dashboards do projeto (ADR 0058 e 0059).
+# O docker-compose.yml monta este arquivo em /otel-lgtm/grafana/conf/provisioning/dashboards/boleto.yaml
+# e a pasta observabilidade/dashboards em /otel-lgtm/boleto-dashboards, ambos somente leitura.
+# O Grafana relê a pasta a cada 30 segundos. Para mudar um dashboard, edite o JSON e envie por PR:
+# a edição pela interface não é salva (allowUiUpdates: false).
+apiVersion: 1
+providers:
+  - name: boleto
+    orgId: 1
+    folder: Boleto
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /otel-lgtm/boleto-dashboards
+      foldersFromFilesStructure: false

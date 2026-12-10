@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Prepara a máquina do desenvolvedor (Linux e macOS).
 #
-# Uso: bootstrap/bootstrap.sh [install|doctor] [opções]
+# Uso: bootstrap/bootstrap.sh [install|doctor|editor-config] [opções]
 #
 #   install   (padrão) instala o mise, Java e Node nas versões do versions.toml,
 #             configura o shell e instala as extensões do Kiro e do VS Code.
 #   doctor    só diagnostica, sem alterar nada. Sai com código 1 se algo essencial faltar.
+#   editor-config   só grava no settings.json do editor o sha256 do gradle-wrapper.jar (ver abaixo).
 #
 # Opções:
 #   --no-persist       não altera o shell nem a configuração global do mise
@@ -20,6 +21,12 @@
 # commitlint do boleto-docs (npm ci, uma vez). O doctor mostra o estado do hook (ADR 0043).
 # Rode o install no checkout principal do boleto-docs, não num worktree.
 #
+# O install também grava, no settings.json do editor, o sha256 do gradle-wrapper.jar do versions.toml
+# (java.imports.gradle.wrapper.checksums), para a extensão Java não alertar que o wrapper é malicioso.
+# Grava em <pasta do workspace>/.vscode/settings.json e, se o boleto-backend existir, em
+# <boleto-backend>/.vscode/settings.json. Só acrescenta a entrada: nada do arquivo é sobrescrito
+# (ADR 0061). --editor none pula esta etapa. BOLETO_WORKSPACE_DIR troca a pasta do workspace.
+#
 # Nada aqui exige root, exceto instalar a libatomic no Linux (o script só avisa).
 #
 # Variável de ambiente BOLETO_DEV_HOME: instala tudo dentro desta pasta, isolado
@@ -31,7 +38,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-WORKSPACE_DIR="$(cd "$REPO_ROOT/.." && pwd)"
+WORKSPACE_DIR="$(cd "${BOLETO_WORKSPACE_DIR:-$REPO_ROOT/..}" && pwd)"
 ENV_FILE="$REPO_ROOT/.platform/versions.env"
 EXT_FILE="$SCRIPT_DIR/extensions.txt"
 GITHUB_ORG="Titulize"
@@ -68,7 +75,7 @@ usage() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' 
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    install|doctor) CMD="$1" ;;
+    install|doctor|editor-config) CMD="$1" ;;
     --no-persist) NO_PERSIST=1 ;;
     --install-dir) shift; INSTALL_DIR_OPT="${1:-}"; [ -n "$INSTALL_DIR_OPT" ] || die "--install-dir precisa de uma pasta" ;;
     --clone) DO_CLONE=1 ;;
@@ -88,7 +95,7 @@ load_versions() {
     case "$k" in ''|'#'*) continue ;; esac
     printf -v "V_$k" '%s' "$v"
   done < "$ENV_FILE"
-  for k in JAVA_MAJOR JAVA_CORRETTO_BUILD NODE_VERSION GRADLE_VERSION MISE_VERSION; do
+  for k in JAVA_MAJOR JAVA_CORRETTO_BUILD NODE_VERSION GRADLE_VERSION GRADLE_WRAPPER_SHA256 MISE_VERSION; do
     var="V_$k"
     [ -n "${!var:-}" ] || die "variável $k ausente em $ENV_FILE. Rode: npm run sync"
   done
@@ -367,6 +374,52 @@ repos_step() {
   done
 }
 
+# --- configuração do editor: checksum do Gradle wrapper (ADR 0061) ----------
+
+# Node para rodar scripts/editor-settings.mjs: o do mise, ou o do PATH. Vazio se não houver.
+editor_node() {
+  local n
+  n="$(hook_node_path)"
+  if [ -z "$n" ] && command -v node >/dev/null 2>&1; then n="$(command -v node)"; fi
+  printf '%s' "$n"
+}
+
+# install e editor-config: grava o hash nos settings.json. doctor: só confere (aviso se faltar).
+editor_checksum() {
+  local mode="$1" node sha f out rc
+  local files=("$WORKSPACE_DIR/.vscode/settings.json")
+  step "Aviso de segurança do Gradle wrapper no editor"
+  if [ "$mode" != config ] && [ "$EDITOR_OPT" = none ]; then
+    info "--editor none: configuração do editor ignorada"
+    return 0
+  fi
+  sha="${V_GRADLE_WRAPPER_SHA256:-}"
+  node="$(editor_node)"
+  if [ -z "$node" ]; then
+    warn "sem Node para gravar a configuração do editor. Rode: bootstrap/bootstrap.sh install"
+    return 0
+  fi
+  if [ -e "$WORKSPACE_DIR/boleto-backend/.git" ]; then
+    files+=("$WORKSPACE_DIR/boleto-backend/.vscode/settings.json")
+  fi
+  for f in "${files[@]}"; do
+    if [ "$mode" = doctor ]; then
+      if "$node" "$REPO_ROOT/scripts/editor-settings.mjs" check --file "$f" --sha "$sha" >/dev/null 2>&1; then
+        ok "$f: wrapper do Gradle permitido"
+      else
+        warn "$f: wrapper do Gradle sem permissão no editor. Rode: bootstrap/bootstrap.sh install"
+      fi
+      continue
+    fi
+    if out="$("$node" "$REPO_ROOT/scripts/editor-settings.mjs" apply --file "$f" --sha "$sha" 2>&1)"; then
+      ok "$out"
+    else
+      rc=$?
+      warn "$out (código $rc)"
+    fi
+  done
+}
+
 # --- hook commit-msg (ADR 0043) ----------------------------------------------
 
 HOOK_MARK='# boleto-hook: commit-msg'
@@ -575,12 +628,19 @@ main() {
       shell_integration
       editor_extensions install
       repos_step
+      editor_checksum install
       hooks_step install
       step "Verificação final"
       FAILS=0; WARNS=0
       check_prereqs
       doctor_tools
+      editor_checksum doctor
       hooks_step doctor
+      summary
+      ;;
+    editor-config)
+      find_mise
+      editor_checksum config
       summary
       ;;
     doctor)
@@ -588,6 +648,7 @@ main() {
       doctor_tools
       editor_extensions doctor
       repos_step
+      editor_checksum doctor
       hooks_step doctor
       summary
       ;;

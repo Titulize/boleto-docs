@@ -5,7 +5,7 @@ title: Compose de desenvolvimento
 
 # Compose de desenvolvimento
 
-A aplicação inteira roda no Docker Compose, com o `docker-compose.yml` da raiz do `boleto-docs`: infraestrutura (PostgreSQL, Valkey e Mailpit), migração do banco e backend. Só os comandos padrão do Docker Compose, sem `-f`, sem profile e sem scripts. O requisito é o mesmo do [ambiente do desenvolvedor](./ambiente-do-dev.md): Docker com Compose, mais os repositórios `boleto-backend` e `boleto-migrations` ao lado do `boleto-docs`. Nenhum comando exige administrador. As decisões estão no [ADR 0035](../adr/0035-compose-sobe-a-aplicacao-inteira.md), que substitui em parte o [ADR 0022](../adr/0022-compose-unico.md) e o [ADR 0034](../adr/0034-servico-backend-no-compose.md) (e no [ADR 0020](../adr/0020-compose-dev.md), substituído em parte).
+A aplicação inteira roda no Docker Compose, com o `docker-compose.yml` da raiz do `boleto-docs`: infraestrutura (PostgreSQL, Valkey e Mailpit), migração do banco e backend. Só os comandos padrão do Docker Compose, sem `-f` e sem scripts. O `up` padrão não usa profile. Os profiles `docs` e `observability` são opcionais. O requisito é o mesmo do [ambiente do desenvolvedor](./ambiente-do-dev.md): Docker com Compose, mais os repositórios `boleto-backend` e `boleto-migrations` ao lado do `boleto-docs`. Nenhum comando exige administrador. As decisões estão no [ADR 0035](../adr/0035-compose-sobe-a-aplicacao-inteira.md), que substitui em parte o [ADR 0022](../adr/0022-compose-unico.md) e o [ADR 0034](../adr/0034-servico-backend-no-compose.md) (e no [ADR 0020](../adr/0020-compose-dev.md), substituído em parte).
 
 ## Serviços
 
@@ -17,6 +17,7 @@ A aplicação inteira roda no Docker Compose, com o `docker-compose.yml` da raiz
 | `flyway` | Imagem do `boleto-migrations` (Flyway por JAR, [ADR 0024](../adr/0024-flyway-jar-corretto.md)), build de `MIGRATIONS_CONTEXT` (padrão `../boleto-migrations`) | nenhuma | Aplica as migrações a cada `up` e sai |
 | `backend` | API Spring Boot, build de `BACKEND_CONTEXT` (padrão `../boleto-backend`), imagem `boleto-backend:dev` | `http://localhost:8080` (`BACKEND_PORT`) | API do backend com autenticação, health e Swagger ([ADR 0034](../adr/0034-servico-backend-no-compose.md)) |
 | `docs` (profile `docs`) | Site Docusaurus, build de `docker/docs.Dockerfile` | `http://localhost:3000/boleto-docs/` | Documentação com recarga ao salvar |
+| `otel-lgtm` (profile `observability`) | Grafana LGTM 0.41.1 (Grafana, Loki, Tempo e Prometheus), [ADR 0059](../adr/0059-profile-observability-otel-lgtm.md) | Grafana em `http://127.0.0.1:3001` (`GRAFANA_PORT`). OTLP só na rede interna | Métricas, traces e logs do backend, com o dashboard "Boleto: backend" |
 
 As portas ficam só em `127.0.0.1`: outras máquinas da rede não alcançam os serviços.
 
@@ -68,7 +69,7 @@ Clone o repositório que falta ao lado do `boleto-docs`, ou aponte `BACKEND_CONT
 
 ### Site de documentação (profile `docs`)
 
-O serviço `docs` é o único em profile, para não construir o site a cada `up`.
+O serviço `docs` fica em profile, para não construir o site a cada `up` (o outro serviço em profile é o `otel-lgtm`, em [Observabilidade](#observabilidade)).
 
 ```bash
 docker compose up -d --wait docs      # sobe só o site (http://localhost:3000/boleto-docs/)
@@ -173,10 +174,11 @@ Valores padrão do `docker-compose.yml` (também listados no `.env.example`). S�
 | Valkey | `redis://localhost:6379` | senha `valkey_dev` (sem usuário) |
 | Mailpit SMTP | `localhost:1025` | sem autenticação |
 | Mailpit interface | `http://localhost:8025` | |
+| Grafana (profile `observability`) | `http://127.0.0.1:3001` | `admin` / `admin_dev` (`GRAFANA_ADMIN_PASSWORD`) |
 
 ## Mudando portas e senhas
 
-Os valores padrão estão no próprio `docker-compose.yml` (por exemplo, `${POSTGRES_PASSWORD:-postgres_dev}`). O `.env` é opcional. Para trocar algum valor, copie o `.env.example` para `.env` na raiz (o arquivo não vai para o git), edite e rode `docker compose up -d` de novo. Variáveis: `POSTGRES_PORT`, `VALKEY_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`, `DOCS_PORT`, `BACKEND_PORT`, `BACKEND_CONTEXT`, `MIGRATIONS_CONTEXT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `VALKEY_PASSWORD` e `BOLETO_APP_PASSWORD`. Uma variável de ambiente do shell com o mesmo nome vence o `.env`.
+Os valores padrão estão no próprio `docker-compose.yml` (por exemplo, `${POSTGRES_PASSWORD:-postgres_dev}`). O `.env` é opcional. Para trocar algum valor, copie o `.env.example` para `.env` na raiz (o arquivo não vai para o git), edite e rode `docker compose up -d` de novo. Variáveis: `POSTGRES_PORT`, `VALKEY_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`, `DOCS_PORT`, `GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD`, `BOLETO_OTEL_ATIVO`, `COMPOSE_PROFILES`, `BACKEND_PORT`, `BACKEND_CONTEXT`, `MIGRATIONS_CONTEXT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `VALKEY_PASSWORD` e `BOLETO_APP_PASSWORD`. Uma variável de ambiente do shell com o mesmo nome vence o `.env`.
 
 Usuário e senha do PostgreSQL só valem na criação do volume. Depois de mudá-los, rode `docker compose down -v`.
 
@@ -199,18 +201,56 @@ Quem usava o `compose/.env` (ignorado pelo git, por isso a pasta `compose/` pode
 - **Dois ambientes na mesma máquina:** o nome do projeto é fixo (`boleto-dev`). Para uma segunda cópia (por exemplo, outro clone), use `docker compose -p outro-nome ...` e troque as portas por variáveis de ambiente.
 - **`/swagger-ui` dá 404:** o endereço é `/swagger-ui.html` ou `/swagger-ui/index.html`.
 - **Backend não fica saudável:** veja `docker compose logs backend`. Causas prováveis: senha de `boleto_app` diferente da gravada no banco (o `flyway` a regrava a cada `up`) ou migração que falhou (`docker compose logs flyway`).
+- **Grafana sem dados:** o profile `observability` está ligado, mas `BOLETO_OTEL_ATIVO` continua `false`. Veja [Observabilidade](#observabilidade).
 - **Mudei o código e nada mudou:** o `up -d` não reconstrói imagens que já existem. Use `docker compose up -d --build`.
 
 ## Observabilidade
 
-O profile `observability` com o Grafana LGTM (`OTEL_LGTM_IMAGE`, já no `versions.env`) entra no Task 11, quando o backend passar a emitir telemetria ([ADR 0014](../adr/0014-observabilidade.md)). Hoje o compose não tem esse serviço.
+O profile `observability` sobe o `otel-lgtm` (Grafana, Loki, Tempo e Prometheus em um contêiner) e é opcional: sem ele, `docker compose up -d` sobe os mesmos cinco serviços de sempre, sem erro e sem envio de telemetria. As decisões estão nos [ADR 0057](../adr/0057-instrumentacao-micrometer-tracing-e-otlp.md), [ADR 0058](../adr/0058-metricas-proprias-rotulos-e-dashboard.md) e [ADR 0059](../adr/0059-profile-observability-otel-lgtm.md).
+
+### Ligar
+
+São dois ajustes, porque um profile não muda o ambiente de outro serviço. No `.env` da raiz (modelo em `.env.example`) ou no shell:
+
+```text
+COMPOSE_PROFILES=observability
+BOLETO_OTEL_ATIVO=true
+```
+
+```bash
+docker compose up -d --build   # com os dois valores acima, sobe o otel-lgtm junto e o backend passa a enviar dados
+```
+
+Sem mexer no `.env`, o profile também pode ir na linha de comando (`docker compose --profile observability up -d`), com `BOLETO_OTEL_ATIVO=true` no ambiente.
+
+- **Profile ligado e interruptor desligado:** o Grafana sobe, mas vazio, porque o backend não envia nada. É o engano mais comum.
+- **Interruptor ligado e profile desligado:** o backend tenta enviar para um `otel-lgtm` que não existe. Ligue os dois ou nenhum.
+- Desligar: remova os dois valores e rode `docker compose up -d` de novo. `docker compose --profile observability down` derruba também o `otel-lgtm`. `down -v` apaga o volume `lgtm_data` (os dados do Grafana, Loki, Tempo e Prometheus).
+
+### Onde ver
+
+Grafana em `http://127.0.0.1:3001` (`GRAFANA_PORT` troca a porta). O login é obrigatório: usuário `admin` e senha `admin_dev` (`GRAFANA_ADMIN_PASSWORD`), constante de desenvolvimento como as outras senhas do Compose.
+
+| O que | Onde no Grafana |
+|---|---|
+| Dashboard | Dashboards, pasta **Boleto**, "Boleto: backend" (`/d/boleto-backend`). Latência (p50, p95, p99 e p95 por rota), requisições por resultado, taxa de erro 4xx e 5xx, logins por resultado, bloqueios de conta, limites excedidos (429) por tipo, falhas e envios de e-mail por tipo e os logs do backend filtrados por `traceId` |
+| Métricas | Explore, datasource **Prometheus**: `boleto_login_total`, `boleto_conta_bloqueios_total`, `boleto_limite_excedido_total`, `boleto_email_envio_total` e `http_server_requests_seconds_*` |
+| Traces | Explore, datasource **Tempo**: busque pelo `traceId` |
+| Logs | Explore, datasource **Loki**: `{service_name="boleto-backend"} \| trace_id="<traceId>"` |
+
+O `traceId` é o mesmo no log JSON, no Problem Details, no cabeçalho `X-Trace-Id` da resposta, no trace e no log do Loki: pegue o do cabeçalho de uma resposta e abra o trace no Tempo. O dashboard e o provisionamento ficam em `observabilidade/` e o Grafana os lê somente leitura: para mudar um painel, edite o JSON por PR.
+
+### O que a CI confere
+
+A CI do `boleto-docs` não sobe o `otel-lgtm` (imagem grande e limite de downloads do Docker Hub). Ela valida `docker compose --profile observability config`, confere que o `up` padrão não inclui o serviço e roda os testes do compose e do dashboard.
 
 ## Como é testado
 
 | Teste | O que cobre | Onde roda |
 |---|---|---|
-| `scripts/compose.test.mjs` (`npm test`) | Nome do projeto `boleto-dev`, só o compose da raiz, o `up` padrão com `postgres`, `valkey`, `mailpit`, `flyway` e `backend` (sem profile) e o `docs` no profile `docs`, o `flyway` roda uma vez e espera o banco saudável, o `backend` espera o banco saudável e o `flyway` concluído, publica só em `127.0.0.1`, espera o Valkey e o Mailpit saudáveis (Tasks 9 e 10), recebe as variáveis de e-mail e as chaves de CPF de desenvolvimento (constantes públicas que começam com `DEV-ONLY-`, nunca uma chave real nem a efêmera), toda imagem de registro vem de uma âncora do bloco gerado e tem digest, todo serviço de infraestrutura tem healthcheck, toda porta fica em `127.0.0.1`, toda variável tem valor padrão e consta no `.env.example` com o mesmo valor, e a CI nomeia só `postgres valkey mailpit` | Local e CI |
+| `scripts/compose.test.mjs` (`npm test`) | Nome do projeto `boleto-dev`, só o compose da raiz, o `up` padrão com `postgres`, `valkey`, `mailpit`, `flyway` e `backend` (sem profile) e o `docs` no profile `docs`, o `flyway` roda uma vez e espera o banco saudável, o `backend` espera o banco saudável e o `flyway` concluído, publica só em `127.0.0.1`, espera o Valkey e o Mailpit saudáveis (Tasks 9 e 10), recebe as variáveis de e-mail e as chaves de CPF de desenvolvimento (constantes públicas que começam com `DEV-ONLY-`, nunca uma chave real nem a efêmera), toda imagem de registro vem de uma âncora do bloco gerado e tem digest, todo serviço de infraestrutura tem healthcheck, toda porta fica em `127.0.0.1`, toda variável tem valor padrão e consta no `.env.example` com o mesmo valor, e a CI nomeia só `postgres valkey mailpit`. Para o profile `observability`: o `otel-lgtm` só existe nele, com imagem por âncora e digest, Grafana em `127.0.0.1` com login, portas OTLP não publicadas, dashboard e provisionamento montados somente leitura, e o backend com `BOLETO_OTEL_ATIVO` desligado por padrão e sem depender do `otel-lgtm` | Local e CI |
+| `scripts/dashboard.test.mjs` (`npm test`) | O dashboard "Boleto: backend": JSON válido, `uid` fixo, só os datasources `prometheus`, `loki` e `tempo`, painéis pedidos (inclusive a falha de e-mail), consultas sem rótulo que identifique pessoa e provider de provisionamento coerente com o Compose | Local e CI |
 | `scripts/sync-versions.test.mjs` (`npm test`) | O `sync:check` detecta edição manual no bloco gerado do compose e o `sync` corrige | Local e CI |
-| Job `Compose de desenvolvimento (Linux)` | `docker compose config`, `up -d --wait postgres valkey mailpit` (só a infraestrutura: a CI não tem acesso aos repositórios privados `boleto-backend` e `boleto-migrations`, e o build e a CI do backend são do `boleto-backend`), sondas (`select 1`, `PONG`, `NOAUTH` sem senha, HTTP 200 no Mailpit, portas em `127.0.0.1`), `down` mantém os dados e `down -v` os apaga | CI |
+| Job `Compose de desenvolvimento (Linux)` | `docker compose config` (padrão e profiles `docs` e `observability`, com o `up` padrão sem o `otel-lgtm`), `up -d --wait postgres valkey mailpit` (só a infraestrutura: a CI não tem acesso aos repositórios privados `boleto-backend` e `boleto-migrations`, e o build e a CI do backend são do `boleto-backend`), sondas (`select 1`, `PONG`, `NOAUTH` sem senha, HTTP 200 no Mailpit, portas em `127.0.0.1`), `down` mantém os dados e `down -v` os apaga | CI |
 
 O runner Windows da CI não roda containers Linux, por isso não há job de compose no Windows. A demonstração no Windows com Docker Desktop é feita à mão e registrada no [Task 5](../progresso/task-05-compose-dev.md).

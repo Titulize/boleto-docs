@@ -13,6 +13,9 @@
 #   docker compose run --build --rm flyway   só a migração (sobe o postgres se preciso; sai com
 #       código diferente de zero se uma migração falhar)
 #   docker compose --profile docs up -d --wait docs   sobe também o site de documentação
+#   docker compose --profile observability up -d   sobe também o otel-lgtm (Grafana, Loki, Tempo e Prometheus).
+#       Para o backend enviar dados, ligue também BOLETO_OTEL_ATIVO=true (no .env). Um profile não muda o
+#       ambiente de outro serviço, por isso são dois ajustes (ADR 0059). Grafana em http://127.0.0.1:3001
 #
 # Sem ../boleto-backend ou ../boleto-migrations, o build falha com `unable to prepare context: path
 # "..." not found`. Em worktree do git esse caminho não resolve: aponte BACKEND_CONTEXT e
@@ -25,9 +28,8 @@
 #
 # O schema e as roles do banco são do boleto-migrations, aplicados pelo serviço flyway (execução
 # única, ADR 0027). O backend espera o banco saudável e a migração concluída (ADR 0034). Os dois
-# sobem no `up` padrão (ADR 0035, que substitui em parte os ADRs 0022 e 0034). Só o site fica em
-# profile (docs).
-# O Task 11 acrescenta o serviço otel-lgtm com `profiles: [observability]`.
+# sobem no `up` padrão (ADR 0035, que substitui em parte os ADRs 0022 e 0034). O site (docs) e a
+# observabilidade local (observability, ADR 0059) ficam em profiles: o `up` padrão não os sobe.
 name: boleto-dev
 
 # >>> platform-versions
@@ -36,6 +38,7 @@ x-images:
   postgres: &postgres-image public.ecr.aws/docker/library/postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
   valkey: &valkey-image docker.io/valkey/valkey:9.1.4@sha256:3ab0eca823ebbf0fe352476ebac330ac9e5f14b592b9a954eab296d341e81b0e
   mailpit: &mailpit-image docker.io/axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+  otel-lgtm: &otel-lgtm-image docker.io/grafana/otel-lgtm:0.41.1@sha256:1b852b77d7bcadb7699bfe7c78a51d059dff85168de674728cf7abf4474645e5
 # <<< platform-versions
 
 services:
@@ -145,6 +148,12 @@ services:
       BOLETO_PII_CPF_CHAVES_1: ${BOLETO_PII_CPF_CHAVES_1:-REVWLU9OTFktY2hhdmUtY3BmLW5hby1lLXNlZ3JlZG8=}
       BOLETO_PII_CPF_VERSAO_ATUAL: '1'
       BOLETO_PII_CPF_INDICE_CHAVE: ${BOLETO_PII_CPF_INDICE_CHAVE:-REVWLU9OTFktaW5kaWNlLWNwZi1zZW0tc2VncmVkbyE=}
+      # Observabilidade (ADR 0057 e 0059). Desligada por padrão: sem o profile observability nada é enviado e
+      # nenhum erro de exportador aparece. Para ligar: COMPOSE_PROFILES=observability e BOLETO_OTEL_ATIVO=true.
+      # O endpoint OTLP só existe na rede interna do Compose (as portas 4317 e 4318 não são publicadas).
+      BOLETO_OTEL_ATIVO: ${BOLETO_OTEL_ATIVO:-false}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4318
+      OTEL_SERVICE_NAME: boleto-backend
       SPRINGDOC_API_DOCS_ENABLED: 'true'
       SPRINGDOC_SWAGGER_UI_ENABLED: 'true'
     healthcheck:
@@ -176,7 +185,33 @@ services:
       timeout: 5s
       retries: 30
       start_period: 60s
+  # Observabilidade local (ADR 0059): Grafana, Loki, Tempo e Prometheus em um contêiner (grafana/otel-lgtm).
+  # Só sobe com o profile observability. O backend envia métricas, traces e logs por OTLP (porta 4318, rede
+  # interna) quando BOLETO_OTEL_ATIVO=true. O Grafana fica em 127.0.0.1 e exige login: usuário admin e a
+  # senha de GRAFANA_ADMIN_PASSWORD (constante de dev). O dashboard "Boleto: backend" vem de arquivos
+  # versionados em observabilidade/ (provisionamento como código, ADR 0058). Os dados ficam no volume
+  # lgtm_data deste projeto Compose; `down -v` apaga.
+  otel-lgtm:
+    profiles: [observability]
+    image: *otel-lgtm-image
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin_dev}
+    ports:
+      - '127.0.0.1:${GRAFANA_PORT:-3001}:3000'
+    volumes:
+      - lgtm_data:/data
+      - ./observabilidade/provisionamento/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/boleto.yaml:ro
+      - ./observabilidade/dashboards:/otel-lgtm/boleto-dashboards:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:3000/api/health >/dev/null || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
 volumes:
   postgres_data:
   valkey_data:
   docs_node_modules:
+  lgtm_data:

@@ -44,6 +44,21 @@ test('falha para download sem sha256', () => {
   assert.ok(validate(data).some((e) => e.includes('tools.squawk')));
 });
 
+test('falha quando o jar do Gradle wrapper não tem sha256, tem sha256 malformado ou URL sem https', () => {
+  let data = load();
+  delete data.tools.gradle.wrapper_sha256;
+  assert.ok(validate(data).some((e) => e.includes('tools.gradle.wrapper_sha256')));
+  data = load();
+  data.tools.gradle.wrapper_sha256 = 'abc';
+  assert.ok(validate(data).some((e) => e.includes('tools.gradle.wrapper_sha256')));
+  data = load();
+  delete data.tools.gradle.wrapper_url;
+  assert.ok(validate(data).some((e) => e.includes('tools.gradle.wrapper_url')));
+  data = load();
+  data.tools.gradle.wrapper_url = 'http://services.gradle.org/distributions/gradle-9.9.2-wrapper.jar';
+  assert.ok(validate(data).some((e) => e.includes('tools.gradle.wrapper_url')));
+});
+
 test('falha para JAR do Flyway sem sha256', () => {
   const data = load();
   delete data.tools.flyway.jars.flyway_core.sha256;

@@ -124,12 +124,12 @@ export function validate(data) {
       const where = `${group}.${name}`;
       checkVersion(errors, where, entry.version);
       for (const [key, value] of Object.entries(entry)) {
-        if (key.startsWith('url_') || key === 'distribution_url') {
+        if (key.startsWith('url_') || key === 'distribution_url' || key === 'wrapper_url') {
           if (typeof value !== 'string' || !value.startsWith('https://')) {
             errors.push(`${where}.${key}: URL https ausente`);
           }
         }
-        if (key.startsWith('sha256_') || key === 'distribution_sha256') {
+        if (key.startsWith('sha256_') || key === 'distribution_sha256' || key === 'wrapper_sha256') {
           checkHash(errors, `${where}.${key}`, value, SHA256, 'sha256');
         }
       }
@@ -145,6 +145,12 @@ export function validate(data) {
       }
       if ('distribution_url' in entry && !('distribution_sha256' in entry)) {
         errors.push(`${where}: distribution_url sem distribution_sha256`);
+      }
+      if (name === 'gradle') {
+        // Jar do wrapper (ADR 0061): URL e sha256 sempre presentes.
+        for (const key of ['wrapper_url', 'wrapper_sha256']) {
+          if (!(key in entry)) errors.push(`${where}.${key} ausente (jar do Gradle wrapper, ADR 0061)`);
+        }
       }
     }
   }
