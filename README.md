@@ -19,8 +19,8 @@ Reúne o que é compartilhado entre `boleto-backend`, `boleto-frontend` e `bolet
 | Registro da base multi-tenant e auditoria do backend (contexto de tenant, Envers, Problem Details, logs JSON, V2 do schema) e ADRs 0036 a 0042 | `site/docs/progresso/task-08-base-multitenant-auditoria.md`, `site/docs/arquitetura/multitenancy-e-auditoria.md` e `site/docs/arquitetura/erros-da-api.md` | concluída (Task 8) |
 | Autenticação e autorização (JWT ES256, refresh no Valkey, sessão diária, limites, permissões por tela, assumir empresa, admin inicial), ADRs 0044 a 0050 e o backend do Compose ligado ao Valkey | `site/docs/arquitetura/autenticacao.md`, `site/docs/progresso/task-09-autenticacao-autorizacao.md` e `docker-compose.yml` | concluída (Task 9) |
 | Convite de usuário e "esqueci minha senha" (tokens, política de senha, e-mail por SMTP, CPF cifrado, máscara nos logs, V3), ADRs 0051 a 0056, inventário LGPD e o backend do Compose ligado ao Mailpit e às chaves de dev | `site/docs/progresso/task-10-convite-e-recuperacao-de-senha.md`, `site/docs/guias/convite-e-senha.md`, `site/docs/guias/chaves-de-cpf.md`, `site/docs/arquitetura/inventario-lgpd.md` e `docker-compose.yml` | concluída (Task 10) |
-| Observabilidade local: profile `observability` do Compose (`otel-lgtm`, Grafana em `127.0.0.1:3001`), dashboard "Boleto: backend" provisionado como código e ADRs 0057 a 0059 (em andamento, Task 11) | `docker-compose.yml`, `observabilidade/`, `site/docs/adr/` e `site/docs/guias/compose-dev.md` | em andamento (Task 11) |
-| Checksum do Gradle wrapper no `versions.toml` (`wrapper_url` e `wrapper_sha256`), conferência do jar na sincronização e gravação no editor pelo bootstrap ([ADR 0061](site/docs/adr/0061-checksum-do-gradle-wrapper-no-editor.md)) | `versions.toml`, `scripts/editor-settings.mjs`, `bootstrap/` | em andamento (Task 11) |
+| Observabilidade local: profile `observability` do Compose (`otel-lgtm`, Grafana em `127.0.0.1:3001`), dashboard "Boleto: backend" provisionado como código e ADRs 0057 a 0059, métricas próprias, traceId do OpenTelemetry no backend e erros herdados do Spring em português (ADR 0060); registro em `site/docs/progresso/task-11-observabilidade-e-erros.md` | `docker-compose.yml`, `observabilidade/`, `site/docs/adr/` e `site/docs/guias/compose-dev.md` | concluída (Task 11) |
+| Checksum do Gradle wrapper no `versions.toml` (`wrapper_url` e `wrapper_sha256`), conferência do jar na sincronização e gravação no editor pelo bootstrap ([ADR 0061](site/docs/adr/0061-checksum-do-gradle-wrapper-no-editor.md)) | `versions.toml`, `scripts/editor-settings.mjs`, `bootstrap/` | concluída (Task 11, tag `v0.7.0`) |
 | Padrão do projeto (regras e definição de pronto) | `site/docs/guias/padrao-do-projeto.md` | pronto |
 | Registro de progresso das tarefas | `site/docs/progresso/` | pronto |
 
@@ -92,7 +92,15 @@ docker compose run --build --rm flyway                # só a migração (códig
 Para subir sem tocar no ambiente que já roda, use `-p <nome>` e outras portas (guia: [Compose de desenvolvimento](site/docs/guias/compose-dev.md#sem-tocar-no-ambiente-que-já-roda)). Decisão: [ADR 0035](site/docs/adr/0035-compose-sobe-a-aplicacao-inteira.md).
 ### Observabilidade (profile `observability`)
 
-Opcional. Sobe o `otel-lgtm` (Grafana, Loki, Tempo e Prometheus) e o backend envia métricas, traces e logs a ele. São dois ajustes, no `.env` (modelo em `.env.example`) ou no shell: `COMPOSE_PROFILES=observability` e `BOLETO_OTEL_ATIVO=true`. Depois, `docker compose up -d`. O Grafana fica em `http://127.0.0.1:3001` (usuário `admin`, senha `admin_dev`) e o dashboard "Boleto: backend" aparece na pasta Boleto. Sem o profile, o `up` padrão não muda. Veja [Observabilidade](site/docs/guias/compose-dev.md#observabilidade) e os ADRs [0057](site/docs/adr/0057-instrumentacao-micrometer-tracing-e-otlp.md), [0058](site/docs/adr/0058-metricas-proprias-rotulos-e-dashboard.md) e [0059](site/docs/adr/0059-profile-observability-otel-lgtm.md).
+Opcional. Sobe o `otel-lgtm` (Grafana, Loki, Tempo e Prometheus) e o backend envia métricas, traces e logs a ele. São dois ajustes, no `.env` (modelo em `.env.example`) ou no shell: `COMPOSE_PROFILES=observability` e `BOLETO_OTEL_ATIVO=true`. Depois, `docker compose up -d`. Em uma única execução, sem editar o `.env`:
+
+```bash
+COMPOSE_PROFILES=observability BOLETO_OTEL_ATIVO=true docker compose up -d       # bash
+$env:COMPOSE_PROFILES='observability'; $env:BOLETO_OTEL_ATIVO='true'; docker compose up -d   # PowerShell
+docker compose --profile observability down                                      # derruba, inclusive o otel-lgtm
+```
+
+O Grafana fica em `http://127.0.0.1:3001` (usuário `admin`, senha `admin_dev`) e o dashboard "Boleto: backend" aparece na pasta Boleto. Sem o profile, o `up` padrão não muda. Veja [Observabilidade](site/docs/guias/compose-dev.md#observabilidade) e os ADRs [0057](site/docs/adr/0057-instrumentacao-micrometer-tracing-e-otlp.md), [0058](site/docs/adr/0058-metricas-proprias-rotulos-e-dashboard.md) e [0059](site/docs/adr/0059-profile-observability-otel-lgtm.md).
 
 ## Documentação
 
