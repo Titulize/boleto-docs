@@ -116,7 +116,7 @@ Nenhuma para fechar o Task 10. Itens deixados para outras tarefas:
 - Métrica de falha de envio de e-mail (Task 11).
 - Telas `/definir-senha` e `/redefinir-senha` (Task 13).
 - Rotina de recifrar o CPF e runbook de rotação de chaves (Task 15, [Chaves de CPF](../guias/chaves-de-cpf.md)).
-- Mensagem de erro em inglês ("Failed to read request") no `detail` do 400 `REQUISICAO_INVALIDA` para JSON malformado. Comportamento do tratador de erros anterior ao Task 10, fora do escopo. O padrão pede texto de interface em português, então vale uma tarefa própria.
+- ~~Mensagem de erro em inglês ("Failed to read request") no `detail` do 400 `REQUISICAO_INVALIDA` para JSON malformado.~~ Corrigida no Task 11 ([ADR 0060](../adr/0060-erros-do-spring-em-portugues.md), [registro](./task-11-observabilidade-e-erros.md)).
 
 ## Histórico
 

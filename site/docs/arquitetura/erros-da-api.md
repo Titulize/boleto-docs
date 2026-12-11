@@ -63,11 +63,26 @@ Um ou mais campos não passaram na validação. A lista `erros` diz quais. Corri
 
 ### REQUISICAO_INVALIDA {#requisicao_invalida}
 
-A requisição não pôde ser interpretada: corpo ilegível, método não permitido (405), tipo de conteúdo não suportado (415) ou outro erro de protocolo. O `detail` descreve o problema.
+A requisição não pôde ser interpretada: corpo ilegível, método não permitido (405), tipo de conteúdo não suportado (415) ou outro erro de protocolo. O `detail` é fixo, em português, e nunca repete o valor enviado ([ADR 0060](../adr/0060-erros-do-spring-em-portugues.md)). O `title` é "Requisição inválida" (o título do código no catálogo).
+
+| Situação | Status | `detail` |
+|---|---|---|
+| Corpo ilegível ou JSON malformado | 400 | O corpo da requisição está malformado ou ilegível. |
+| Parâmetro com tipo errado | 400 | O valor do parâmetro informado é inválido. |
+| Parâmetro obrigatório ausente | 400 | Falta um parâmetro obrigatório da requisição. |
+| Parte, cabeçalho ou variável de caminho ausente | 400 | A requisição está incompleta ou malformada. |
+| Método HTTP não permitido (mantém `Allow`) | 405 | O método HTTP usado não é permitido neste endereço. |
+| Tipo de conteúdo não suportado (mantém `Accept`) | 415 | O tipo de conteúdo enviado não é suportado. |
+| Tipo de conteúdo pedido que o servidor não produz | 406 | O servidor não produz o tipo de conteúdo pedido. |
+| Rota inexistente (com autenticação) | 404 | Recurso não encontrado. |
+| Outra exceção do Spring ainda não listada | status do Spring | Não foi possível processar a requisição. |
+| Erro 5xx herdado do Spring | 5xx | Ocorreu um erro inesperado. Informe o traceId. |
+
+Sem token, rota inexistente e método errado em rota protegida respondem 401 `NAO_AUTENTICADO`, porque o Spring Security age antes do MVC.
 
 ### NAO_ENCONTRADO {#nao_encontrado}
 
-O recurso não existe para o tenant do usuário. A busca sempre acontece dentro do tenant do contexto ([ADR 0037](../adr/0037-contexto-de-tenant-por-transacao.md)).
+O recurso não existe para o tenant do usuário. O `detail` de uma rota inexistente é fixo: "Recurso não encontrado." ([ADR 0060](../adr/0060-erros-do-spring-em-portugues.md)). A busca sempre acontece dentro do tenant do contexto ([ADR 0037](../adr/0037-contexto-de-tenant-por-transacao.md)).
 
 ### CONFLITO {#conflito}
 
