@@ -41,7 +41,7 @@ Detalhes da demo em `.agents/tasks/task-13/demo.md`.
 
 ## Falhas e correções
 
-- Nenhuma falha de CI até aqui nesta entrega.
+- PR #25, job "Compose de desenvolvimento (Linux)" do workflow CI (run `49851672990`): falhou porque o `ci.yml` ainda esperava a lista de serviços sem `frontend`. Corrigido na mesma branch, com a lista `backend flyway frontend mailpit postgres valkey`.
 - O E2E rodou os testes `@real` na primeira passada porque `E2E_REAL=1` estava definido na sessão do terminal. Sem a variável, o `grepInvert` os pula. O resultado dos dois cenários foi repetido isoladamente.
 - O plano citava o código `TOKEN_EXPIRADO`. O backend emite `TOKEN_INVALIDO`, e o frontend usa esse.
 - Detalhe visual: na captura, os ícones do menu ficam um pouco acima da linha do texto.

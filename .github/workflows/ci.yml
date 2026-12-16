@@ -181,7 +181,7 @@ jobs:
           docker compose --profile docs config -q
           docker compose --profile observability config -q
           # O up padrão não inclui o otel-lgtm; só o profile observability o traz (ADR 0059).
-          test "$(docker compose config --services | sort | tr '\n' ' ')" = "backend flyway mailpit postgres valkey "
+          test "$(docker compose config --services | sort | tr '\n' ' ')" = "backend flyway frontend mailpit postgres valkey "
           docker compose --profile observability config --services | grep -qx otel-lgtm
           # A CI não sobe o otel-lgtm (imagem grande e limite de downloads do Docker Hub): valida só a configuração.
           docker compose --profile observability config --images | grep -q '^docker.io/grafana/otel-lgtm:0.41.1@sha256:'
