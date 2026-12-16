@@ -29,6 +29,8 @@ Entregar a base do painel em Angular: layout, navegação, sessão, tema configu
 | Imagem | `id`, `nginx -v`, cabeçalhos | usuário `10001`, nginx 1.30.6, CSP e `Cache-Control` corretos |
 | Ambiente do usuário | `docker ps -a`, `docker images` depois do `down -v` | `boleto-dev-*` e `boleto-backend:dev` intactos |
 | `npm test` do `boleto-docs` | local | 74 passaram, 0 falharam |
+| `npx commitlint --from origin/main --to HEAD`, `npm run validate`, `npm run sync:check` | local | sem erro, versões em dia |
+| Build do site | `docker compose -p boleto-t13c-docs --profile docs run --rm --no-deps docs sh -c "npm ci && npm run build"` | `[SUCCESS]`, sem link quebrado |
 | `docker compose config -q` | local | sem erro |
 | CI do `boleto-frontend` | PR #1 (run `49846678675`) e `main` (run `49847382937`) | verde |
 | CI do `boleto-docs` na Entrega C | a registrar depois do PR | pendente |
