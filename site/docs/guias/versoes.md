@@ -27,7 +27,7 @@ O formato do `versions.toml` é próprio porque o Gradle rejeita chaves desconhe
 | Repositório (alvo) | Arquivos gerados |
 |---|---|
 | `boleto-backend` (`backend`) | `gradle/libs.versions.toml`, `gradle/wrapper/gradle-wrapper.properties` (com checksum da distribuição), `.node-version`, `mise.toml` (Java e Node, o Node para o commitlint), `.platform/versions.env` (imagens, inclusive `MAILPIT_IMAGE` desde a `v0.6.0`, para os testes de e-mail, e `GRADLE_WRAPPER_SHA256` desde a `v0.7.0`), bloco de `ARG` no `Dockerfile`. O `check` também confere o `gradle/wrapper/gradle-wrapper.jar` ([Gradle wrapper](#gradle-wrapper)). O catálogo ganha o appender do Logback para OTLP (`otel-logback-appender`, desde a `v0.7.0`) |
-| `boleto-frontend` (`frontend`) | `.node-version`, `mise.toml` (Node), versões dos pacotes no `package.json`, `.platform/versions.env`, bloco de `ARG` no `Dockerfile` |
+| `boleto-frontend` (`frontend`) | `.node-version`, `mise.toml` (Node), versões dos pacotes no `package.json` ([pacotes do frontend](#pacotes-do-frontend)), `.platform/versions.env` (inclusive `NGINX_PACKAGE` desde a `v0.8.0`), bloco de `ARG` no `Dockerfile` |
 | `boleto-migrations` (`migrations`) | `.platform/versions.env`, `.platform/flyway-jars.lock` (JARs do Flyway com sha256), `.node-version`, `mise.toml` (Node, para o commitlint), bloco de `ARG` (imagens, Flyway e Squawk) no `Dockerfile`, bloco de imagens (`x-images`, só o PostgreSQL) no `compose.test.yml` |
 | `boleto-docs` (`docs`) | `.platform/versions.env` (usado pelo [bootstrap](./ambiente-do-dev.md), com `GRADLE_WRAPPER_SHA256` e `OTEL_LGTM_IMAGE`), `mise.toml` (Node), bloco de `ARG` em `docker/docs.Dockerfile`, bloco de imagens (`x-images`, com o `otel-lgtm` do profile `observability` desde a `v0.7.0`) no `docker-compose.yml` do [Compose de desenvolvimento](./compose-dev.md), versões em `site/package.json` |
 
@@ -89,6 +89,18 @@ O Flyway entra como JAR sobre Amazon Corretto headless ([ADR 0024](../adr/0024-f
 
 O alvo `migrations` foi criado na tag `v0.4.0`, que o `boleto-migrations` fixa (`init --target migrations --tag v0.4.0`). Para atualizar o Flyway: resolva a lista de JARs de novo (`mvn dependency:copy-dependencies` num container descartável, com as exclusões que deixam só o PostgreSQL), confira cada sha256 contra o Maven Central, atualize a tabela e rode `npm run validate`, `npm run sync` e `npm test`. O Renovate não cobre essa tabela.
 
+### Pacotes do frontend
+`[frontend.packages]` fixa as versões exatas dos pacotes npm do `boleto-frontend`. A sincronização grava essas versões no `package.json` sem faixas. Os pacotes `@angular/*` seguem juntos (22.3.3), com exceção dos que têm ciclo próprio (`@angular/ssr` e `@angular/build`, 22.3.1, e `@angular/material` e `@angular/cdk`, 22.3.4; o CDK é peer exato do Material).
+| Decisão | Motivo |
+|---|---|
+| TypeScript fica em 6.0.3, mesmo com o 7.x publicado | `@angular/build` e `@angular/compiler-cli` 22 exigem `>=6.0 <6.1` |
+| `zone.js` saiu | A aplicação é zoneless ([ADR 0073](../adr/0073-estrutura-do-frontend.md)) |
+| `@openapitools/openapi-generator-cli` saiu, entrou `ng-openapi-gen` | O primeiro exige Java. O segundo roda só com Node ([ADR 0075](../adr/0075-cliente-da-api.md)) |
+| ESLint 10 com `typescript-eslint` 8.76.0 | Peer do `angular-eslint` 22.8.0 (ESLint 9 ou 10) e do `typescript-eslint` (`typescript <6.1`) |
+| Node continua em 26.13.1 | Atende o Angular 22 (`^22.22.3 \|\| ^24.15.0 \|\| >=26`). Trocar de Node mexe nos quatro repositórios, sem ganho para o frontend |
+As versões foram conferidas com `npm view` em 2026-12-16 (v0.8.0 do `boleto-docs`).
+### nginx do frontend
+`[tools.nginx]` fixa o pacote `nginx` do Amazon Linux 2023 (`package = "nginx-1.30.6-1.amzn2023.0.1"`), usado na imagem do `boleto-frontend` ([ADR 0079](../adr/0079-imagem-e-nginx-do-frontend.md)). O repositório do AL2023 acompanha a versão da imagem, que já é fixada por digest, então a instalação é reproduzível. O alvo `frontend` recebe a variável `NGINX_PACKAGE`, que vira `ARG NGINX_PACKAGE` no `Dockerfile`. O Renovate não cobre esse pacote: ao trocar a imagem do AL2023, confira o nome do pacote com `dnf info nginx` na imagem nova.
 ## Atualizando uma versão
 
 1. Abra um PR no `boleto-docs` alterando o `versions.toml`. O Renovate também abre esses PRs toda segunda-feira.
