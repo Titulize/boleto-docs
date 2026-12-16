@@ -21,7 +21,7 @@ Fundação da plataforma e painel administrativo. A base é o produto ([ADR 0071
 | [09](./task-09-autenticacao-autorizacao.md) | Autenticação e autorização | Concluída | 2026-11-23 |
 | [10](./task-10-convite-e-recuperacao-de-senha.md) | Convite de usuário e "esqueci minha senha" | Concluída | 2026-11-24 |
 | [11](./task-11-observabilidade-e-erros.md) | Observabilidade local | Concluída | 2026-12-11 |
-| [12](./task-12-api-do-painel-administrativo.md) | API do painel administrativo | Em andamento (a confirmar após a integração) | 2026-12-16 |
+| [12](./task-12-api-do-painel-administrativo.md) | API do painel administrativo | Concluída | 2026-12-16 |
 | 13 | Esqueleto do frontend | Não iniciada | |
 | 14 | Telas de acesso | Não iniciada | |
 | 15 | Telas do painel | Não iniciada | |
@@ -34,6 +34,6 @@ Fundação da plataforma e painel administrativo. A base é o produto ([ADR 0071
 
 **Nota (2026-12-11):** o Task 11 entregou a observabilidade local (profile `observability`), os erros herdados do Spring em português e o checksum do Gradle wrapper no editor, com os [ADR 0057](../adr/0057-instrumentacao-micrometer-tracing-e-otlp.md) a [0061](../adr/0061-checksum-do-gradle-wrapper-no-editor.md). O registro está [concluído](./task-11-observabilidade-e-erros.md).
 
-**Nota (2026-12-16):** o Task 12 entregou a API do painel (usuários, perfis, permissões, telas, empresas, empresas clientes e configurações), a V4 e os [ADR 0062](../adr/0062-versionamento-da-api.md) a [0071](../adr/0071-a-base-e-o-produto.md). O registro segue em andamento até a integração dos PRs e a CI. Os Tasks 12 a 17 substituem os antigos 12 a 15.
+**Nota (2026-12-16):** o Task 12 entregou a API do painel (usuários, perfis, permissões, telas, empresas, empresas clientes e configurações), a V4 e os [ADR 0062](../adr/0062-versionamento-da-api.md) a [0071](../adr/0071-a-base-e-o-produto.md). Os PRs do `boleto-migrations` e do `boleto-backend` foram integrados com a CI verde (uma falha de CI foi corrigida no PR do backend). O registro está [concluído](./task-12-api-do-painel-administrativo.md). Os Tasks 12 a 17 substituem os antigos 12 a 15.
 
 **Nota (2026-11-22):** o Task 8 entregou a base multi-tenant e a auditoria no backend, a V2 no `boleto-migrations` e os [ADR 0036](../adr/0036-schema-real-nos-testes-do-backend.md) a [0042](../adr/0042-v2-tenant-da-auditoria-da-empresa.md). As pendências dos Tasks 6 e 7 que dependiam dele foram fechadas nos registros respectivos.
