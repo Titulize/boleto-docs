@@ -94,3 +94,8 @@ Para propor uma decisão, copie o [modelo](./0000-modelo.md).
 | [0081](./0081-pagina-publica-e-seo.md) | Página pública e SEO | Aceito |
 | [0082](./0082-servico-frontend-no-compose.md) | Serviço `frontend` no Compose | Aceito |
 | [0083](./0083-recusa-de-worktree-no-compose.md) | Recusa de caminho de build em `.worktrees` no Compose | Aceito |
+| [0084](./0084-token-de-link-no-fragmento-e-sem-login-automatico.md) | Token dos links de e-mail no fragmento e sem login automático | Aceito |
+| [0085](./0085-permissao-declarada-na-rota-e-menu-por-perfil.md) | Permissão declarada na rota e menu por perfil | Aceito |
+| [0086](./0086-renovacao-unica-e-fim-de-sessao-no-frontend.md) | Renovação única e fim de sessão no frontend | Aceito |
+| [0087](./0087-retorno-seguro-e-erros-por-codigo-nas-telas-de-acesso.md) | Retorno seguro e erros por código nas telas de acesso | Aceito |
+| [0088](./0088-demo-real-fora-da-ci.md) | Demonstração real do acesso fora da CI | Aceito |

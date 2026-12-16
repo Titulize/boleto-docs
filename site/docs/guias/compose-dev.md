@@ -183,7 +183,9 @@ $env:BOLETO_PERMITIR_WORKTREE = '1'
 docker compose -p boleto-demo up -d --build
 Remove-Item Env:BOLETO_PERMITIR_WORKTREE
 ```
-Só o valor `1` libera. O guarda checa o texto `.worktrees` no caminho, com `/` ou `\`.### Sem tocar no ambiente que já roda
+Só o valor `1` libera. O guarda checa o texto `.worktrees` no caminho, com `/` ou `\`.
+
+### Sem tocar no ambiente que já roda
 
 Use outro nome de projeto e outras portas, como na demonstração do [ADR 0035](../adr/0035-compose-sobe-a-aplicacao-inteira.md):
 
@@ -203,6 +205,8 @@ services:
   flyway:
     image: boleto-demo-task09-migrations:demo
 ```
+
+Na demonstração do Task 14 o arquivo trocou as três imagens (`boleto-migrations:task14`, `boleto-backend:task14` e `boleto-frontend:task14`) e o projeto foi `boleto-task14`, com as portas 15432, 16379, 11025, 18025, 18080 e 14200. Como o frontend veio de um worktree, o script definiu `FRONTEND_CONTEXT` e `BOLETO_PERMITIR_WORKTREE=1` só no próprio processo. Rode scripts assim com `pwsh -NoProfile -File <script>.ps1`: as variáveis morrem com o processo e nenhum terminal fica apontando para um worktree (o erro que originou o [ADR 0083](../adr/0083-recusa-de-worktree-no-compose.md)).
 
 Remova essas imagens depois do `down -v`. Outra observação da mesma demonstração: o `up -d --build --wait` voltou com código 0 enquanto `backend` e `flyway` ainda estavam em `Created`. Confirme o `/actuator/health` antes de usar o ambiente.
 
@@ -225,7 +229,7 @@ Valores padrão do `docker-compose.yml` (também listados no `.env.example`). S�
 
 ## Mudando portas e senhas
 
-Os valores padrão estão no próprio `docker-compose.yml` (por exemplo, `${POSTGRES_PASSWORD:-postgres_dev}`). O `.env` é opcional. Para trocar algum valor, copie o `.env.example` para `.env` na raiz (o arquivo não vai para o git), edite e rode `docker compose up -d` de novo. Variáveis: `POSTGRES_PORT`, `VALKEY_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`, `DOCS_PORT`, `GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD`, `BOLETO_OTEL_ATIVO`, `COMPOSE_PROFILES`, `BACKEND_PORT`, `BACKEND_CONTEXT`, `MIGRATIONS_CONTEXT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `VALKEY_PASSWORD` e `BOLETO_APP_PASSWORD`. Uma variável de ambiente do shell com o mesmo nome vence o `.env`.
+Os valores padrão estão no próprio `docker-compose.yml` (por exemplo, `${POSTGRES_PASSWORD:-postgres_dev}`). O `.env` é opcional. Para trocar algum valor, copie o `.env.example` para `.env` na raiz (o arquivo não vai para o git), edite e rode `docker compose up -d` de novo. Variáveis: `POSTGRES_PORT`, `VALKEY_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`, `DOCS_PORT`, `GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD`, `BOLETO_OTEL_ATIVO`, `COMPOSE_PROFILES`, `BACKEND_PORT`, `FRONTEND_PORT`, `BACKEND_CONTEXT`, `MIGRATIONS_CONTEXT`, `FRONTEND_CONTEXT`, `BOLETO_PERMITIR_WORKTREE`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `VALKEY_PASSWORD` e `BOLETO_APP_PASSWORD`. Uma variável de ambiente do shell com o mesmo nome vence o `.env`.
 
 Usuário e senha do PostgreSQL só valem na criação do volume. Depois de mudá-los, rode `docker compose down -v`.
 

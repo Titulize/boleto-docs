@@ -100,7 +100,7 @@ sequenceDiagram
   U->>A: POST /auth/login
 ```
 
-O administrador reenvia o convite por `POST /usuarios/{id}/convite`: o token anterior é apagado e um novo é emitido. A página do link pertence ao frontend (Task 13); até lá o token é copiado do e-mail ([Convite e senha](../guias/convite-e-senha.md)).
+O administrador reenvia o convite por `POST /usuarios/{id}/convite`: o token anterior é apagado e um novo é emitido. A página do link é do frontend (Task 14): `/definir-senha` lê o token do fragmento, apaga-o da URL e chama `POST /auth/definir-senha` ([ADR 0084](../adr/0084-token-de-link-no-fragmento-e-sem-login-automatico.md) e [Convite e senha](../guias/convite-e-senha.md)).
 
 ### Esqueci minha senha
 
@@ -187,8 +187,8 @@ O bloqueio dura 15 minutos, e mais de 10 logins do mesmo e-mail em um minuto tam
 
 ## Pendências
 
-- A tela do link do e-mail (`/definir-senha` e `/redefinir-senha`) é do frontend (Task 13). Até lá o token é copiado do e-mail.
+- As telas dos links do e-mail (`/definir-senha` e `/redefinir-senha`) e do `/esqueci-senha` foram entregues no Task 14.
 - Tokens expirados ou usados continuam em `token_usuario`. A retenção e a limpeza ficam para o Task 15 ([Inventário LGPD](./inventario-lgpd.md)).
 - Falha de envio de e-mail só gera log, sem retry nem métrica. A métrica entra no Task 11 ([ADR 0053](../adr/0053-email-smtp-link-e-modelos.md)).
-- O frontend (Tasks 12 e 13) precisa guardar o refresh entre recarregamentos da página ([ADR 0046](../adr/0046-refresh-e-blacklist-no-valkey.md)).
+- O frontend guarda o refresh no `sessionStorage` e renova uma vez para chamadas em paralelo ([ADR 0078](../adr/0078-sessao-no-navegador.md) e [ADR 0086](../adr/0086-renovacao-unica-e-fim-de-sessao-no-frontend.md)). O cookie HttpOnly segue como evolução.
 - Fuso da sessão diária: o usuário confirmou `America/Sao_Paulo` por ora (só Brasil) e quer que a evolução siga o fuso de quem se loga. A pendência está no [registro do Task 9](../progresso/task-09-autenticacao-autorizacao.md) ([ADR 0045](../adr/0045-claims-tempos-e-sessao-diaria.md)).
