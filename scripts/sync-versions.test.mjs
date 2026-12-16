@@ -191,13 +191,14 @@ test('init do frontend aplica pins no package.json e cria .node-version', async 
   await update(root, { tag: 'v9.9.9', target: 'frontend', fromDir: src, init: true });
 
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.dependencies['@angular/core'], '22.3.0');
+  assert.equal(pkg.dependencies['@angular/core'], '22.3.3');
   assert.equal(pkg.dependencies.rxjs, '7.8.2');
   assert.equal(pkg.dependencies['lib-propria'], '3.0.0');
   assert.equal(pkg.devDependencies.typescript, '6.0.3');
   assert.equal(readFileSync(join(root, '.node-version'), 'utf8'), '26.13.1\n');
   assert.match(readFileSync(join(root, 'mise.toml'), 'utf8'), /\[tools\]\nnode = "26\.13\.1"\n$/);
   assert.match(readFileSync(join(root, 'Dockerfile'), 'utf8'), /ARG NODE_SHA256_X64=[0-9a-f]{64}/);
+  assert.match(readFileSync(join(root, 'Dockerfile'), 'utf8'), /ARG NGINX_PACKAGE=nginx-1\.30\.6-1\.amzn2023\.0\.1\n/);
   assert.deepEqual(await check(root), []);
 
   // Divergência de versão no package.json é detectada.

@@ -82,3 +82,13 @@ Para propor uma decisão, copie o [modelo](./0000-modelo.md).
 | [0069](./0069-openapi-do-painel.md) | OpenAPI do painel | Aceito |
 | [0070](./0070-empresa-cliente.md) | Empresa cliente | Aceito |
 | [0071](./0071-a-base-e-o-produto.md) | A base é o produto | Aceito |
+| [0072](./0072-primeira-main-boleto-frontend.md) | Primeira main do boleto-frontend por exceção | Aceito |
+| [0073](./0073-estrutura-do-frontend.md) | Estrutura do frontend | Aceito |
+| [0074](./0074-tema-e-marca.md) | Tema e marca configuráveis | Aceito |
+| [0075](./0075-cliente-da-api.md) | Cliente da API com ng-openapi-gen | Aceito |
+| [0076](./0076-mesma-origem-por-proxy-nginx.md) | Mesma origem por proxy nginx, sem CORS | Aceito |
+| [0077](./0077-configuracao-em-runtime.md) | Configuração do frontend em runtime | Aceito |
+| [0078](./0078-sessao-no-navegador.md) | Sessão no navegador | Aceito |
+| [0079](./0079-imagem-e-nginx-do-frontend.md) | Imagem e nginx do frontend | Aceito |
+| [0080](./0080-testes-qualidade-e-ci-do-frontend.md) | Testes, qualidade e CI do frontend | Aceito |
+| [0081](./0081-pagina-publica-e-seo.md) | Página pública e SEO | Aceito |

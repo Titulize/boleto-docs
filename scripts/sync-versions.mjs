@@ -70,10 +70,10 @@ export const TARGETS = {
   },
   frontend: {
     images: ['amazonlinux'],
-    vars: ['node'],
+    vars: ['node', 'nginx'],
     miseTools: ['node'],
     packages: 'frontend',
-    dockerArgs: ['AL2023_IMAGE', 'NODE_VERSION', 'NODE_SHA256_X64', 'NODE_SHA256_ARM64'],
+    dockerArgs: ['AL2023_IMAGE', 'NODE_VERSION', 'NODE_SHA256_X64', 'NODE_SHA256_ARM64', 'NGINX_PACKAGE'],
     files: ['node-version'],
     defaults: { dockerfiles: ['Dockerfile'], packageJson: ['package.json'] },
   },
@@ -156,6 +156,8 @@ export function envPairs(data, targetName) {
       const f = data.tools.flyway;
       pairs.push(['FLYWAY_VERSION', f.version]);
       pairs.push(['FLYWAY_MAIN_CLASS', f.main_class]);
+    } else if (v === 'nginx') {
+      pairs.push(['NGINX_PACKAGE', data.tools.nginx.package]);
     } else if (v === 'squawk') {
       const s = data.tools.squawk;
       pairs.push(['SQUAWK_VERSION', s.version]);

@@ -37,6 +37,11 @@ distribution_sha256 = "971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809
 wrapper_url = "https://services.gradle.org/distributions/gradle-9.9.2-wrapper.jar"
 wrapper_sha256 = "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
 
+[tools.nginx]
+# Servidor do frontend (ADR 0079). O repositório do Amazon Linux 2023 acompanha a versão da imagem
+# pinada por digest, então o pacote abaixo é reproduzível. `package` vira NGINX_PACKAGE no Dockerfile.
+version = "1.30.6"
+package = "nginx-1.30.6-1.amzn2023.0.1"
 [tools.mise]
 # Gerenciador de ferramentas do ambiente do dev (instala Java e Node nas versões exatas).
 # O bootstrap baixa estes binários e confere o sha256.
@@ -163,20 +168,40 @@ google_java_format = { version = "2.0.0" }
 
 # ---------------------------------------------------------------------------
 # Frontend. Angular 22 exige TypeScript >=6.0 <6.1 e Node ^22.22.3 || ^24.15.0 || ^26.0.0.
+# Pesquisado com `npm view` em 2026-12-16. O TypeScript fica em 6.0.3 (o 7.x não é aceito por
+# @angular/build nem por @angular/compiler-cli). O zone.js saiu: a app é zoneless (ADR 0073).
+# O openapi-generator-cli saiu: exige Java; o cliente vem do ng-openapi-gen (ADR 0075).
+# @angular/cdk é peer exato do @angular/material e acompanha a versão dele.
 # ---------------------------------------------------------------------------
-
 [frontend.packages]
-angular_core = { package = "@angular/core", version = "22.3.0" }
-angular_material = { package = "@angular/material", version = "22.3.0" }
-angular_cli = { package = "@angular/cli", version = "22.3.0" }
+angular_core = { package = "@angular/core", version = "22.3.3" }
+angular_common = { package = "@angular/common", version = "22.3.3" }
+angular_compiler = { package = "@angular/compiler", version = "22.3.3" }
+angular_compiler_cli = { package = "@angular/compiler-cli", version = "22.3.3" }
+angular_forms = { package = "@angular/forms", version = "22.3.3" }
+angular_router = { package = "@angular/router", version = "22.3.3" }
+angular_platform_browser = { package = "@angular/platform-browser", version = "22.3.3" }
+angular_platform_server = { package = "@angular/platform-server", version = "22.3.3" }
+angular_ssr = { package = "@angular/ssr", version = "22.3.1" }
+angular_material = { package = "@angular/material", version = "22.3.4" }
+angular_cdk = { package = "@angular/cdk", version = "22.3.4" }
+angular_cli = { package = "@angular/cli", version = "22.3.1" }
+angular_build = { package = "@angular/build", version = "22.3.1" }
 typescript = { package = "typescript", version = "6.0.3" }
 rxjs = { package = "rxjs", version = "7.8.2" }
-zone_js = { package = "zone.js", version = "0.16.3" }
+tslib = { package = "tslib", version = "2.9.1" }
+eslint = { package = "eslint", version = "10.17.0" }
+typescript_eslint = { package = "typescript-eslint", version = "8.76.0" }
 angular_eslint = { package = "angular-eslint", version = "22.8.0" }
-playwright = { package = "@playwright/test", version = "1.65.1" }
-openapi_generator_cli = { package = "@openapitools/openapi-generator-cli", version = "2.42.2" }
-
-# ---------------------------------------------------------------------------
+prettier = { package = "prettier", version = "3.10.3" }
+vitest = { package = "vitest", version = "5.1.2" }
+jsdom = { package = "jsdom", version = "31.3.0" }
+playwright = { package = "@playwright/test", version = "1.66.0" }
+axe_playwright = { package = "@axe-core/playwright", version = "4.14.1" }
+lighthouse = { package = "lighthouse", version = "13.8.0" }
+ng_openapi_gen = { package = "ng-openapi-gen", version = "1.1.0" }
+fontsource_roboto = { package = "@fontsource/roboto", version = "5.3.1" }
+material_symbols = { package = "material-symbols", version = "0.51.0" }# ---------------------------------------------------------------------------
 # Documentação e ferramentas de repositório
 # ---------------------------------------------------------------------------
 
