@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Prepara a máquina do desenvolvedor (Linux e macOS).
 #
-# Uso: bootstrap/bootstrap.sh [install|doctor|editor-config] [opções]
+# Uso: bootstrap/bootstrap.sh [install|doctor|editor-config|compose-env] [opções]
 #
 #   install   (padrão) instala o mise, Java e Node nas versões do versions.toml,
 #             configura o shell e instala as extensões do Kiro e do VS Code.
 #   doctor    só diagnostica, sem alterar nada. Sai com código 1 se algo essencial faltar.
 #   editor-config   só grava no settings.json do editor o sha256 do gradle-wrapper.jar (ver abaixo).
+#   compose-env     só mostra as variáveis do Compose definidas neste terminal (*_CONTEXT, COMPOSE_*, *_PORT);
+#                   o doctor também as mostra (ADR 0083).
 #
 # Opções:
 #   --no-persist       não altera o shell nem a configuração global do mise
@@ -75,7 +77,7 @@ usage() { awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' 
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    install|doctor|editor-config) CMD="$1" ;;
+    install|doctor|editor-config|compose-env) CMD="$1" ;;
     --no-persist) NO_PERSIST=1 ;;
     --install-dir) shift; INSTALL_DIR_OPT="${1:-}"; [ -n "$INSTALL_DIR_OPT" ] || die "--install-dir precisa de uma pasta" ;;
     --clone) DO_CLONE=1 ;;
@@ -600,6 +602,42 @@ doctor_tools() {
   info "Gradle $V_GRADLE_VERSION vem pelo Gradle Wrapper de cada projeto"
 }
 
+# Variáveis do Compose definidas neste terminal: elas valem mais que o .env e já apontaram um build para um
+# worktree apagado (ADR 0083). Só lê o ambiente. Mostra *_CONTEXT, COMPOSE_*, as *_PORT do Compose e a
+# liberação BOLETO_PERMITIR_WORKTREE; nenhuma delas guarda segredo.
+compose_env() {
+  step "Variáveis do Compose neste terminal"
+  local name val dir found=0 permit="${BOLETO_PERMITIR_WORKTREE:-}"
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    val="${!name}"
+    [ -n "$val" ] || continue   # vazia, o Compose a trata como não definida
+    found=1
+    case "$name" in
+      BACKEND_CONTEXT|MIGRATIONS_CONTEXT|FRONTEND_CONTEXT)
+        case "$val" in
+          *.worktrees*)
+            if [ "$permit" = 1 ]; then
+              warn "$name=$val fica dentro de .worktrees (liberado por BOLETO_PERMITIR_WORKTREE=1)"
+            else
+              warn "$name=$val fica dentro de .worktrees: o Compose vai recusar. Se foi esquecida, rode: unset $name"
+            fi
+            continue ;;
+        esac
+        case "$val" in /*|[A-Za-z]:[/\\]*) dir="$val" ;; *) dir="$REPO_ROOT/$val" ;; esac
+        if [ -d "$dir" ]; then
+          warn "$name=$val definida neste terminal (vale mais que o .env). Se foi esquecida, rode: unset $name"
+        else
+          warn "$name=$val não existe: o build falha com 'unable to prepare context'. Rode: unset $name"
+        fi ;;
+      BOLETO_PERMITIR_WORKTREE)
+        if [ "$val" = 1 ]; then warn "BOLETO_PERMITIR_WORKTREE=1: a recusa de .worktrees está liberada neste terminal. Rode: unset BOLETO_PERMITIR_WORKTREE depois da demonstração"
+        else info "$name=$val" ; fi ;;
+      *) info "$name=$val (definida neste terminal, vale mais que o .env)" ;;
+    esac
+  done < <(env | sed -n 's/=.*$//p' | grep -E '^(COMPOSE_[A-Z0-9_]+|(BACKEND|MIGRATIONS|FRONTEND)_CONTEXT|(POSTGRES|VALKEY|MAILPIT_SMTP|MAILPIT_UI|BACKEND|FRONTEND|DOCS|GRAFANA)_PORT|BOLETO_PERMITIR_WORKTREE)$' | sort)
+  [ "$found" -eq 1 ] || ok "nenhuma variável do Compose definida neste terminal (vale o .env e o padrão do docker-compose.yml)"
+}
 summary() {
   printf '\n'
   if [ "$FAILS" -gt 0 ]; then
@@ -643,6 +681,10 @@ main() {
       editor_checksum config
       summary
       ;;
+    compose-env)
+      compose_env
+      summary
+      ;;
     doctor)
       check_prereqs
       doctor_tools
@@ -650,6 +692,7 @@ main() {
       repos_step
       editor_checksum doctor
       hooks_step doctor
+      compose_env
       summary
       ;;
   esac

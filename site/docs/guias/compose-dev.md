@@ -16,6 +16,7 @@ A aplicação inteira roda no Docker Compose, com o `docker-compose.yml` da raiz
 | `mailpit` | Mailpit 1.34.0 | SMTP `127.0.0.1:1025`, interface `http://localhost:8025` | Captura todo e-mail enviado, inclusive o convite e a recuperação de senha do backend ([Convite e senha](./convite-e-senha.md)) |
 | `flyway` | Imagem do `boleto-migrations` (Flyway por JAR, [ADR 0024](../adr/0024-flyway-jar-corretto.md)), build de `MIGRATIONS_CONTEXT` (padrão `../boleto-migrations`) | nenhuma | Aplica as migrações a cada `up` e sai |
 | `backend` | API Spring Boot, build de `BACKEND_CONTEXT` (padrão `../boleto-backend`), imagem `boleto-backend:dev` | `http://localhost:8080` (`BACKEND_PORT`) | API do backend com autenticação, health e Swagger ([ADR 0034](../adr/0034-servico-backend-no-compose.md)) |
+| `guarda-worktree` | Imagem do `postgres` só pelo `sh`, script `docker/guarda-worktree.sh` | nenhuma | Recusa um `*_CONTEXT` dentro de `.worktrees` e sai. O `flyway`, o `backend` e o `frontend` esperam por ele ([ADR 0083](../adr/0083-recusa-de-worktree-no-compose.md)) |
 | `frontend` | SPA Angular servida por nginx, build de `FRONTEND_CONTEXT` (padrão `../boleto-frontend`), imagem `boleto-frontend:dev` ([ADR 0079](../adr/0079-imagem-e-nginx-do-frontend.md)) | `http://localhost:4200` (`FRONTEND_PORT`) | Landing pública, `/entrar` e o painel. O nginx repassa `/api/` ao `backend` ([ADR 0076](../adr/0076-mesma-origem-por-proxy-nginx.md)). Espera o backend saudável ([ADR 0082](../adr/0082-servico-frontend-no-compose.md)) |
 | `docs` (profile `docs`) | Site Docusaurus, build de `docker/docs.Dockerfile` | `http://localhost:3000/boleto-docs/` | Documentação com recarga ao salvar |
 | `otel-lgtm` (profile `observability`) | Grafana LGTM 0.41.1 (Grafana, Loki, Tempo e Prometheus), [ADR 0059](../adr/0059-profile-observability-otel-lgtm.md) | Grafana em `http://127.0.0.1:3001` (`GRAFANA_PORT`). OTLP só na rede interna | Métricas, traces e logs do backend, com o dashboard "Boleto: backend" |
@@ -66,7 +67,7 @@ O `up -d` precisa construir as imagens do `backend`, do `flyway` e do `frontend`
 unable to prepare context: path "C:\...\boleto-migrations" not found
 ```
 
-Clone o repositório que falta ao lado do `boleto-docs`, ou aponte `BACKEND_CONTEXT`, `MIGRATIONS_CONTEXT` e `FRONTEND_CONTEXT` para onde eles estão (veja [Em worktree do git](#em-worktree-do-git)). Sem os repositórios, suba só a infraestrutura pelo comando da seção anterior. O Compose não tem como checar as pastas antes do build sem um script, e o [ADR 0035](../adr/0035-compose-sobe-a-aplicacao-inteira.md) descarta o script.
+Clone o repositório que falta ao lado do `boleto-docs`, ou aponte `BACKEND_CONTEXT`, `MIGRATIONS_CONTEXT` e `FRONTEND_CONTEXT` para onde eles estão (veja [Em worktree do git](#em-worktree-do-git)). Sem os repositórios, suba só a infraestrutura pelo comando da seção anterior. O Compose não checa as pastas antes do build e o [ADR 0035](../adr/0035-compose-sobe-a-aplicacao-inteira.md) descarta o script. O diagnóstico é o `bootstrap compose-env` (veja [Caminho de build dentro de .worktrees](#caminho-de-build-dentro-de-worktrees)).
 
 ### Site de documentação (profile `docs`)
 
@@ -144,17 +145,45 @@ docker compose logs -f frontend
 - Para desenvolver com recarga ao salvar, rode `ng serve` no `boleto-frontend` (`npm start`, porta 4200, proxy para o backend em `127.0.0.1:8080`). Pare o serviço `frontend` do Compose antes, para liberar a porta: `docker compose stop frontend`.
 - O login do administrador de dev está em [Conectando](#conectando). O IP que o backend enxerga é o do nginx (limite por IP compartilhado no dev; em produção configure `boleto.seguranca.proxies-confiaveis`, [ADR 0076](../adr/0076-mesma-origem-por-proxy-nginx.md)).
 ### Em worktree do git
-
 O caminho `../boleto-backend` não resolve em um worktree. Aponte os contextos para os repositórios, no `.env` ou no shell:
-
 ```powershell
 $env:BACKEND_CONTEXT = 'C:/caminho/boleto-backend'          # ou o worktree do backend
 $env:MIGRATIONS_CONTEXT = 'C:/caminho/boleto-migrations'
 $env:FRONTEND_CONTEXT = 'C:/caminho/boleto-frontend'
 docker compose up -d --build
 ```
-
-### Sem tocar no ambiente que já roda
+Aponte para o repositório principal. Um caminho dentro de `.worktrees` é recusado (próxima seção).
+### Caminho de build dentro de .worktrees
+**Sintoma.** O `docker compose up -d --build` falha com `unable to prepare context: path "...\boleto-frontend\.worktrees\task-13-cobertura" not found`, ou o `up` para com `service "guarda-worktree" didn't complete successfully: exit 1`. Num terminal novo a subida funciona.
+**Causa.** Uma variável `BACKEND_CONTEXT`, `MIGRATIONS_CONTEXT` ou `FRONTEND_CONTEXT` ficou definida no terminal (em geral por um agente que usou um worktree numa demonstração). A variável do terminal vale mais que o `.env` e os padrões do `docker-compose.yml`. O worktree foi apagado depois, ou continua existindo com o código de outra branch.
+**Como o Compose reage** ([ADR 0083](../adr/0083-recusa-de-worktree-no-compose.md)):
+- Worktree que **ainda existe**: o serviço `guarda-worktree` falha e o `flyway`, o `backend` e o `frontend` não iniciam. Leia a mensagem com `docker compose logs guarda-worktree`. Ela nomeia a variável e o valor.
+- Worktree **apagado**: o Docker falha na preparação do contexto, antes de qualquer container, e o guarda não chega a rodar (o Compose não consegue recusar antes do build). O erro `unable to prepare context` é o do Docker.
+**Como resolver.**
+1. Veja o que o terminal define. O `bootstrap compose-env` mostra as variáveis `*_CONTEXT`, `COMPOSE_*` e `*_PORT` e avisa as que apontam para `.worktrees` ou para uma pasta que não existe (o `doctor` mostra a mesma seção):
+   ```powershell
+   .\bootstrap\bootstrap.ps1 compose-env
+   ```
+   ```bash
+   bootstrap/bootstrap.sh compose-env
+   ```
+2. Remova as variáveis do terminal e suba de novo:
+   ```powershell
+   Remove-Item Env:BACKEND_CONTEXT, Env:MIGRATIONS_CONTEXT, Env:FRONTEND_CONTEXT -ErrorAction SilentlyContinue
+   docker compose up -d --build
+   ```
+   ```bash
+   unset BACKEND_CONTEXT MIGRATIONS_CONTEXT FRONTEND_CONTEXT
+   docker compose up -d --build
+   ```
+   Se também estiver no `.env`, corrija a linha.
+**Quando o worktree é de propósito** (demonstração de agente), libere com `BOLETO_PERMITIR_WORKTREE=1`. Defina só no processo do script e remova ao final; não grave no `.env` nem deixe num terminal que outra pessoa use:
+```powershell
+$env:BOLETO_PERMITIR_WORKTREE = '1'
+docker compose -p boleto-demo up -d --build
+Remove-Item Env:BOLETO_PERMITIR_WORKTREE
+```
+Só o valor `1` libera. O guarda checa o texto `.worktrees` no caminho, com `/` ou `\`.### Sem tocar no ambiente que já roda
 
 Use outro nome de projeto e outras portas, como na demonstração do [ADR 0035](../adr/0035-compose-sobe-a-aplicacao-inteira.md):
 
@@ -212,7 +241,8 @@ Quem usava o `compose/.env` (ignorado pelo git, por isso a pasta `compose/` pode
 
 ## Problemas conhecidos
 
-- **`unable to prepare context: path ... not found`:** falta `../boleto-backend` ou `../boleto-migrations` (ou o worktree não resolve o caminho; vale também para `../boleto-frontend`). Veja [Sem os repositórios ao lado](#sem-os-repositórios-ao-lado).
+- **`unable to prepare context: path ... not found`:** falta `../boleto-backend` ou `../boleto-migrations` (ou o worktree não resolve o caminho; vale também para `../boleto-frontend`) ou um `*_CONTEXT` esquecido no terminal apontando para um worktree apagado. Veja [Sem os repositórios ao lado](#sem-os-repositórios-ao-lado) e [Caminho de build dentro de .worktrees](#caminho-de-build-dentro-de-worktrees).
+- **`service "guarda-worktree" didn't complete successfully`:** um `*_CONTEXT` aponta para dentro de `.worktrees`. Veja [Caminho de build dentro de .worktrees](#caminho-de-build-dentro-de-worktrees).
 - **Porta ocupada** (por exemplo, um PostgreSQL instalado na máquina): o `up` falha com `port is already allocated` ou `address already in use`. Defina outra porta no `.env` (`POSTGRES_PORT=5433`) e rode o `up` de novo.
 - **Limite de pulls dos registros:** as imagens do Valkey e do Mailpit vêm do `docker.io`, e a do PostgreSQL vem do `public.ecr.aws`. Os dois limitam pulls anônimos (o `public.ecr.aws` respondeu `Data limit exceeded` na CI). Se o pull falhar, espere e tente de novo, ou faça `docker login`. A CI usa um cache das imagens para evitar isso ([ADR 0021](../adr/0021-cache-imagens-ci.md)); na máquina do dev, o Docker já guarda as imagens baixadas.
 - **Volume do PostgreSQL 18:** o volume é montado em `/var/lib/postgresql`, não em `/var/lib/postgresql/data`. No PostgreSQL 18 os dados ficam em `/var/lib/postgresql/18/docker`.
@@ -266,9 +296,10 @@ A CI do `boleto-docs` não sobe o `otel-lgtm` (imagem grande e limite de downloa
 
 | Teste | O que cobre | Onde roda |
 |---|---|---|
-| `scripts/compose.test.mjs` (`npm test`) | Nome do projeto `boleto-dev`, só o compose da raiz, o `up` padrão com `postgres`, `valkey`, `mailpit`, `flyway`, `backend` e `frontend` (sem profile) e o `docs` no profile `docs`, o `flyway` roda uma vez e espera o banco saudável, o `backend` espera o banco saudável e o `flyway` concluído, publica só em `127.0.0.1`, espera o Valkey e o Mailpit saudáveis (Tasks 9 e 10), recebe as variáveis de e-mail e as chaves de CPF de desenvolvimento (constantes públicas que começam com `DEV-ONLY-`, nunca uma chave real nem a efêmera), toda imagem de registro vem de uma âncora do bloco gerado e tem digest, todo serviço de infraestrutura tem healthcheck, toda porta fica em `127.0.0.1`, toda variável tem valor padrão e consta no `.env.example` com o mesmo valor, o `frontend` publica `127.0.0.1:4200`, espera o backend saudável, usa `/api` e não leva segredo, e a CI nomeia só `postgres valkey mailpit`. Para o profile `observability`: o `otel-lgtm` só existe nele, com imagem por âncora e digest, Grafana em `127.0.0.1` com login, portas OTLP não publicadas, dashboard e provisionamento montados somente leitura, e o backend com `BOLETO_OTEL_ATIVO` desligado por padrão e sem depender do `otel-lgtm` | Local e CI |
+| `scripts/compose.test.mjs` (`npm test`) | Nome do projeto `boleto-dev`, só o compose da raiz, o `up` padrão com `postgres`, `valkey`, `mailpit`, `flyway`, `backend` e `frontend` (sem profile) e o `docs` no profile `docs`, o `flyway` roda uma vez e espera o banco saudável, o `backend` espera o banco saudável e o `flyway` concluído, publica só em `127.0.0.1`, espera o Valkey e o Mailpit saudáveis (Tasks 9 e 10), recebe as variáveis de e-mail e as chaves de CPF de desenvolvimento (constantes públicas que começam com `DEV-ONLY-`, nunca uma chave real nem a efêmera), toda imagem de registro vem de uma âncora do bloco gerado e tem digest, todo serviço de infraestrutura tem healthcheck, toda porta fica em `127.0.0.1`, toda variável tem valor padrão e consta no `.env.example` com o mesmo valor, o `frontend` publica `127.0.0.1:4200`, espera o backend saudável, usa `/api` e não leva segredo, e a CI nomeia só `postgres valkey mailpit`. O `guarda-worktree` sobe no `up` padrão, recebe os três `*_CONTEXT` e `BOLETO_PERMITIR_WORKTREE` (padrão `0`), e o `flyway`, o `backend` e o `frontend` esperam por ele. O script roda de verdade com `sh`: aceita os padrões, recusa cada `*_CONTEXT` com `.worktrees` (barra e contrabarra) com a mensagem em português e só libera com `1` Para o profile `observability`: o `otel-lgtm` só existe nele, com imagem por âncora e digest, Grafana em `127.0.0.1` com login, portas OTLP não publicadas, dashboard e provisionamento montados somente leitura, e o backend com `BOLETO_OTEL_ATIVO` desligado por padrão e sem depender do `otel-lgtm` | Local e CI |
 | `scripts/dashboard.test.mjs` (`npm test`) | O dashboard "Boleto: backend": JSON válido, `uid` fixo, só os datasources `prometheus`, `loki` e `tempo`, painéis pedidos (inclusive a falha de e-mail), consultas sem rótulo que identifique pessoa e provider de provisionamento coerente com o Compose | Local e CI |
 | `scripts/sync-versions.test.mjs` (`npm test`) | O `sync:check` detecta edição manual no bloco gerado do compose e o `sync` corrige | Local e CI |
-| Job `Compose de desenvolvimento (Linux)` | `docker compose config` (padrão e profiles `docs` e `observability`, com o `up` padrão sem o `otel-lgtm`), `up -d --wait postgres valkey mailpit` (só a infraestrutura: a CI não tem acesso aos repositórios privados `boleto-backend`, `boleto-migrations` e `boleto-frontend`, e o build e a CI de cada um são do próprio repositório), sondas (`select 1`, `PONG`, `NOAUTH` sem senha, HTTP 200 no Mailpit, portas em `127.0.0.1`), `down` mantém os dados e `down -v` os apaga | CI |
+| `bootstrap/tests/compose-env.tests.sh` e `.ps1` | O `compose-env` (e a seção do `doctor`): sem variáveis, `*_CONTEXT` dentro de `.worktrees` (aviso), liberação ativa, pasta inexistente, pasta existente, `COMPOSE_*` e `*_PORT` como informação e nenhuma variável fora da lista (senha) aparece | CI (Linux, Windows PowerShell 7 e 5.1) |
+| Job `Compose de desenvolvimento (Linux)` | `docker compose run --rm --no-deps guarda-worktree` nos cenários padrão, recusa (`FRONTEND_CONTEXT` em `.worktrees`, com a mensagem) e liberação (`BOLETO_PERMITIR_WORKTREE=1`); `docker compose config` (padrão e profiles `docs` e `observability`, com o `up` padrão sem o `otel-lgtm`), `up -d --wait postgres valkey mailpit` (só a infraestrutura: a CI não tem acesso aos repositórios privados `boleto-backend`, `boleto-migrations` e `boleto-frontend`, e o build e a CI de cada um são do próprio repositório), sondas (`select 1`, `PONG`, `NOAUTH` sem senha, HTTP 200 no Mailpit, portas em `127.0.0.1`), `down` mantém os dados e `down -v` os apaga | CI |
 
 O runner Windows da CI não roda containers Linux, por isso não há job de compose no Windows. A demonstração no Windows com Docker Desktop é feita à mão e registrada no [Task 5](../progresso/task-05-compose-dev.md).

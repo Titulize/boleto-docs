@@ -174,6 +174,9 @@ O `doctor` não altera nada. Mostra `[ OK ]`, `[WARN]` ou `[FAIL]` para cada ite
 | Hook `commit-msg` de cada repositório presente | não instalado | desatualizado, `core.hooksPath` definido ou `commit-msg` de outro autor |
 | Hook de um repositório ausente | | ausente |
 | `commitlint.config.mjs` dos outros repositórios | | difere do `boleto-docs` |
+| Variáveis do Compose no terminal (`*_CONTEXT`, `COMPOSE_*`, `*_PORT`, `BOLETO_PERMITIR_WORKTREE`) | | `*_CONTEXT` dentro de `.worktrees` ou para uma pasta que não existe, ou a liberação `BOLETO_PERMITIR_WORKTREE=1` ativa. As demais só aparecem como informação |
+
+Para ver só essa seção: `bootstrap/bootstrap.sh compose-env` ou `.\bootstrap\bootstrap.ps1 compose-env` ([ADR 0083](../adr/0083-recusa-de-worktree-no-compose.md), [Compose de desenvolvimento](./compose-dev.md#caminho-de-build-dentro-de-worktrees)).
 | Autoteste do hook (repositório temporário) | recusa mensagem válida ou aceita inválida | |
 
 ## Pontos de atenção

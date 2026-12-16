@@ -47,12 +47,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: ShellCheck
         run: |
-          shellcheck --shell=bash bootstrap/bootstrap.sh bootstrap/tests/hook.tests.sh bootstrap/tests/editor.tests.sh
-          shellcheck --shell=sh bootstrap/hooks/commit-msg.sh
+          shellcheck --shell=bash bootstrap/bootstrap.sh bootstrap/tests/hook.tests.sh bootstrap/tests/editor.tests.sh bootstrap/tests/compose-env.tests.sh
+          shellcheck --shell=sh bootstrap/hooks/commit-msg.sh docker/guarda-worktree.sh
       - name: Sintaxe dos scripts PowerShell
         shell: pwsh
         run: |
-          foreach ($f in 'bootstrap/bootstrap.ps1', 'bootstrap/tests/path.tests.ps1', 'bootstrap/tests/hook.tests.ps1', 'bootstrap/tests/editor.tests.ps1') {
+          foreach ($f in 'bootstrap/bootstrap.ps1', 'bootstrap/tests/path.tests.ps1', 'bootstrap/tests/hook.tests.ps1', 'bootstrap/tests/editor.tests.ps1', 'bootstrap/tests/compose-env.tests.ps1') {
             $errs = $null; $tokens = $null
             $null = [System.Management.Automation.Language.Parser]::ParseFile("$PWD/$f", [ref]$tokens, [ref]$errs)
             if ($errs.Count -gt 0) { $errs | ForEach-Object { Write-Error "${f}: $($_.Message)" }; exit 1 }
@@ -73,6 +73,8 @@ jobs:
         run: BOLETO_DEV_HOME="$RUNNER_TEMP/boleto-dev" bash bootstrap/tests/hook.tests.sh
       - name: Configuração do editor, checksum do Gradle wrapper (cenários)
         run: BOLETO_DEV_HOME="$RUNNER_TEMP/boleto-dev" bash bootstrap/tests/editor.tests.sh
+      - name: Variáveis do Compose no doctor, compose-env (cenários)
+        run: bash bootstrap/tests/compose-env.tests.sh
       # O runner é descartável: daqui em diante o install grava de verdade nos arquivos do shell.
       - name: Instalar no local padrão (persistente) e conferir em shell novo
         run: |
@@ -134,6 +136,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap/tests/editor.tests.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Variáveis do Compose no doctor, compose-env (cenários, PowerShell 7 e 5.1)
+        shell: powershell
+        run: |
+          pwsh -NoProfile -File bootstrap/tests/compose-env.tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File bootstrap/tests/compose-env.tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Testes da lógica de PATH (PowerShell 7 e 5.1)
         shell: powershell
         run: |
@@ -181,7 +190,7 @@ jobs:
           docker compose --profile docs config -q
           docker compose --profile observability config -q
           # O up padrão não inclui o otel-lgtm; só o profile observability o traz (ADR 0059).
-          test "$(docker compose config --services | sort | tr '\n' ' ')" = "backend flyway frontend mailpit postgres valkey "
+          test "$(docker compose config --services | sort | tr '\n' ' ')" = "backend flyway frontend guarda-worktree mailpit postgres valkey "
           docker compose --profile observability config --services | grep -qx otel-lgtm
           # A CI não sobe o otel-lgtm (imagem grande e limite de downloads do Docker Hub): valida só a configuração.
           docker compose --profile observability config --images | grep -q '^docker.io/grafana/otel-lgtm:0.41.1@sha256:'
@@ -255,6 +264,17 @@ jobs:
           docker compose up -d --wait postgres valkey mailpit
           docker compose ps
           test "$(docker compose ps --services | sort | tr '\n' ' ')" = "mailpit postgres valkey "
+      # Guarda de worktree (ADR 0083): roda só o guarda, sem os repositórios privados.
+      - name: guarda-worktree recusa .worktrees e aceita com BOLETO_PERMITIR_WORKTREE=1
+        run: |
+          docker compose run --rm --no-deps guarda-worktree
+          if FRONTEND_CONTEXT=/ws/boleto-frontend/.worktrees/x docker compose run --rm --no-deps guarda-worktree > "$RUNNER_TEMP/guarda.txt" 2>&1; then
+            cat "$RUNNER_TEMP/guarda.txt"; echo "o guarda devia recusar .worktrees"; exit 1
+          fi
+          cat "$RUNNER_TEMP/guarda.txt"
+          grep -q 'ERRO: caminho de build dentro de .worktrees' "$RUNNER_TEMP/guarda.txt"
+          grep -q 'FRONTEND_CONTEXT=/ws/boleto-frontend/.worktrees/x' "$RUNNER_TEMP/guarda.txt"
+          FRONTEND_CONTEXT=/ws/boleto-frontend/.worktrees/x BOLETO_PERMITIR_WORKTREE=1 docker compose run --rm --no-deps guarda-worktree
       - name: Sondagens dos serviços
         run: |
           test "$(docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select 1"' | tr -d '[:space:]')" = "1"

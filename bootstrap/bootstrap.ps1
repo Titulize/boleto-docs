@@ -7,6 +7,8 @@
             configura o PATH e o JAVA_HOME do usuário e instala as extensões do Kiro e do VS Code.
   doctor    só diagnostica, sem alterar nada. Sai com código 1 se algo essencial faltar.
   editor-config   só grava no settings.json do editor o sha256 do gradle-wrapper.jar (ver abaixo).
+  compose-env     só mostra as variáveis do Compose definidas neste terminal (*_CONTEXT, COMPOSE_*, *_PORT);
+                  o doctor também as mostra (ADR 0083).
 
   Requisito: Docker Desktop (com Compose) e Git já instalados. O resto este script instala.
 
@@ -26,7 +28,7 @@
   (útil para testes). Implica -NoPersist e não pode ser combinada com -InstallDir.
 
 .PARAMETER Command
-  install, doctor ou editor-config.
+  install, doctor, editor-config ou compose-env.
 
 .PARAMETER NoPersist
   Não altera o PATH/JAVA_HOME do usuário nem a configuração global do mise.
@@ -51,7 +53,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('install', 'doctor', 'editor-config')]
+  [ValidateSet('install', 'doctor', 'editor-config', 'compose-env')]
   [string]$Command = 'install',
   [switch]$NoPersist,
   [string]$InstallDir = '',
@@ -643,6 +645,36 @@ function Test-Tools($V) {
   Write-Info "Gradle $($V.GRADLE_VERSION) vem pelo Gradle Wrapper de cada projeto"
 }
 
+# Variáveis do Compose definidas neste terminal: elas valem mais que o .env e já apontaram um build para um
+# worktree apagado (ADR 0083). Só lê o ambiente. Nenhuma delas guarda segredo.
+function Test-ComposeEnv {
+  Write-Step 'Variáveis do Compose neste terminal'
+  $pattern = '^(COMPOSE_[A-Z0-9_]+|(BACKEND|MIGRATIONS|FRONTEND)_CONTEXT|(POSTGRES|VALKEY|MAILPIT_SMTP|MAILPIT_UI|BACKEND|FRONTEND|DOCS|GRAFANA)_PORT|BOLETO_PERMITIR_WORKTREE)$'
+  $vars = @(Get-ChildItem Env: | Where-Object { $_.Name -match $pattern -and $_.Value } | Sort-Object Name)
+  if ($vars.Count -eq 0) {
+    Write-Ok 'nenhuma variável do Compose definida neste terminal (vale o .env e o padrão do docker-compose.yml)'
+    return
+  }
+  $permit = ($env:BOLETO_PERMITIR_WORKTREE -eq '1')
+  foreach ($v in $vars) {
+    $name = $v.Name.ToUpperInvariant(); $val = $v.Value
+    if ($name -match '^(BACKEND|MIGRATIONS|FRONTEND)_CONTEXT$') {
+      if ($val -like '*.worktrees*') {
+        if ($permit) { Write-Warn "$name=$val fica dentro de .worktrees (liberado por BOLETO_PERMITIR_WORKTREE=1)" }
+        else { Write-Warn "$name=$val fica dentro de .worktrees: o Compose vai recusar. Se foi esquecida, rode: Remove-Item Env:$name" }
+      } else {
+        $dir = if ([IO.Path]::IsPathRooted($val)) { $val } else { Join-Path $RepoRoot $val }
+        if (Test-Path -PathType Container $dir) { Write-Warn "$name=$val definida neste terminal (vale mais que o .env). Se foi esquecida, rode: Remove-Item Env:$name" }
+        else { Write-Warn "$name=$val não existe: o build falha com 'unable to prepare context'. Rode: Remove-Item Env:$name" }
+      }
+    } elseif ($name -eq 'BOLETO_PERMITIR_WORKTREE') {
+      if ($val -eq '1') { Write-Warn 'BOLETO_PERMITIR_WORKTREE=1: a recusa de .worktrees está liberada neste terminal. Rode: Remove-Item Env:BOLETO_PERMITIR_WORKTREE depois da demonstração' }
+      else { Write-Info "$name=$val" }
+    } else {
+      Write-Info "$name=$val (definida neste terminal, vale mais que o .env)"
+    }
+  }
+}
 function Write-Summary {
   Write-Host ''
   if ($script:Fails -gt 0) {
@@ -686,6 +718,10 @@ switch ($Command) {
     Sync-EditorChecksum 'config' $V
     Write-Summary
   }
+  'compose-env' {
+    Test-ComposeEnv
+    Write-Summary
+  }
   'doctor' {
     Test-Prereqs
     Test-Tools $V
@@ -693,6 +729,7 @@ switch ($Command) {
     Sync-Repos
     Sync-EditorChecksum 'doctor' $V
     Sync-Hooks 'doctor' $V
+    Test-ComposeEnv
     Write-Summary
   }
 }

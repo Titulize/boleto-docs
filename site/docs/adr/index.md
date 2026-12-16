@@ -93,3 +93,4 @@ Para propor uma decisão, copie o [modelo](./0000-modelo.md).
 | [0080](./0080-testes-qualidade-e-ci-do-frontend.md) | Testes, qualidade e CI do frontend | Aceito |
 | [0081](./0081-pagina-publica-e-seo.md) | Página pública e SEO | Aceito |
 | [0082](./0082-servico-frontend-no-compose.md) | Serviço `frontend` no Compose | Aceito |
+| [0083](./0083-recusa-de-worktree-no-compose.md) | Recusa de caminho de build em `.worktrees` no Compose | Aceito |
