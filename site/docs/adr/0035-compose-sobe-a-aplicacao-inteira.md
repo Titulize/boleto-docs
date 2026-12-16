@@ -4,7 +4,7 @@ title: 'ADR 0035: O Compose sobe a aplicação inteira no `up` padrão'
 
 # ADR 0035: O Compose sobe a aplicação inteira no `up` padrão
 
-- **Status:** Aceito
+- **Status:** Aceito (a lista de serviços do `up` padrão foi substituída em parte pelo [ADR 0082](./0082-servico-frontend-no-compose.md), que acrescenta o `frontend`)
 - **Data:** 2026-11-22
 - **Substitui em parte:** [ADR 0022](./0022-compose-unico.md), [ADR 0027](./0027-migracao-primeiro-passo.md) e [ADR 0034](./0034-servico-backend-no-compose.md)
 

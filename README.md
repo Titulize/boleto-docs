@@ -10,7 +10,7 @@ Reúne o que é compartilhado entre `boleto-backend`, `boleto-frontend` e `bolet
 | Site de documentação (Docusaurus) | `site/` | pronto |
 | Sincronização de versões nos outros repositórios | `scripts/sync-versions.mjs` | pronto |
 | Scripts de bootstrap do ambiente do dev | `bootstrap/` | pronto |
-| Docker Compose de desenvolvimento (`docker compose up -d` sobe PostgreSQL, Valkey, Mailpit, a migração e o backend; o site fica no profile `docs`) | `docker-compose.yml` | pronto |
+| Docker Compose de desenvolvimento (`docker compose up -d` sobe PostgreSQL, Valkey, Mailpit, a migração, o backend e o frontend; o site fica no profile `docs`) | `docker-compose.yml` | pronto |
 | Flyway por JAR e Squawk nas versões centrais (alvo `migrations`, tag `v0.4.0`) | `versions.toml`, `scripts/sync-versions.mjs` | pronto |
 | Node e google-java-format no alvo `backend` da sincronização (tag `v0.5.0`) | `versions.toml`, `scripts/sync-versions.mjs` | pronto |
 | Imagem do Mailpit no alvo `backend` da sincronização, para os testes de e-mail do backend (tag `v0.6.0`) | `scripts/sync-versions.mjs` | pronto |
@@ -22,6 +22,7 @@ Reúne o que é compartilhado entre `boleto-backend`, `boleto-frontend` e `bolet
 | Observabilidade local: profile `observability` do Compose (`otel-lgtm`, Grafana em `127.0.0.1:3001`), dashboard "Boleto: backend" provisionado como código e ADRs 0057 a 0059, métricas próprias, traceId do OpenTelemetry no backend e erros herdados do Spring em português (ADR 0060); registro em `site/docs/progresso/task-11-observabilidade-e-erros.md` | `docker-compose.yml`, `observabilidade/`, `site/docs/adr/` e `site/docs/guias/compose-dev.md` | concluída (Task 11) |
 | Checksum do Gradle wrapper no `versions.toml` (`wrapper_url` e `wrapper_sha256`), conferência do jar na sincronização e gravação no editor pelo bootstrap ([ADR 0061](site/docs/adr/0061-checksum-do-gradle-wrapper-no-editor.md)) | `versions.toml`, `scripts/editor-settings.mjs`, `bootstrap/` | concluída (Task 11, tag `v0.7.0`) |
 | API do painel administrativo (Task 12): guia dos endpoints, permissões e Swagger, ADRs 0062 a 0071 (inclui "a base é o produto"), V4 no modelo de dados, módulos e erros da API, e as chaves de dev das configurações no Compose | `site/docs/guias/api-do-painel.md`, `site/docs/progresso/task-12-api-do-painel-administrativo.md`, `site/docs/arquitetura/` e `docker-compose.yml` | concluída (Task 12) |
+| Esqueleto do frontend (Task 13): serviço `frontend` no Compose (`boleto-frontend:dev`, `127.0.0.1:4200`, no `up` padrão), ADRs 0072 a 0082, página `arquitetura/frontend.md` e tag `v0.8.0` com os pacotes e o nginx pinados | `docker-compose.yml`, `site/docs/arquitetura/frontend.md`, `site/docs/progresso/task-13-esqueleto-frontend.md` e `versions.toml` | em andamento (Task 13) |
 | Padrão do projeto (regras e definição de pronto) | `site/docs/guias/padrao-do-projeto.md` | pronto |
 | Registro de progresso das tarefas | `site/docs/progresso/` | pronto |
 
@@ -70,18 +71,18 @@ Veja [Ambiente do desenvolvedor](site/docs/guias/ambiente-do-dev.md) para as op�
 
 ## Compose de desenvolvimento
 
-A aplicação inteira local (PostgreSQL, Valkey, Mailpit, migração e backend), nas versões do `versions.toml`, com portas só em `127.0.0.1`. Precisa dos repositórios `boleto-backend` e `boleto-migrations` ao lado deste. Só comandos padrão do Docker Compose, na raiz do repositório, sem `-f`, sem profile e sem scripts:
+A aplicação inteira local (PostgreSQL, Valkey, Mailpit, migração, backend e frontend), nas versões do `versions.toml`, com portas só em `127.0.0.1`. Precisa dos repositórios `boleto-backend`, `boleto-migrations` e `boleto-frontend` ao lado deste. Só comandos padrão do Docker Compose, na raiz do repositório, sem `-f`, sem profile e sem scripts:
 
 ```bash
-docker compose up -d           # sobe infraestrutura, migração e backend (constrói as imagens no 1º uso)
-docker compose up -d --build   # depois de mudar código do backend ou das migrações
+docker compose up -d           # sobe infraestrutura, migração, backend e frontend (constrói as imagens no 1º uso)
+docker compose up -d --build   # depois de mudar código do backend, do frontend ou das migrações
 docker compose down            # derruba tudo e mantém os dados
 docker compose down -v         # derruba tudo e apaga os dados
 docker compose ps
 docker compose logs -f backend
 ```
 
-Health em `http://localhost:8080/actuator/health`, Swagger em `http://localhost:8080/swagger-ui.html` e interface do Mailpit em http://localhost:8025. Sem `../boleto-backend` ou `../boleto-migrations`, o Compose para com `unable to prepare context: path "..." not found`: clone o que falta ou defina `BACKEND_CONTEXT` e `MIGRATIONS_CONTEXT` (obrigatório em worktree). Credenciais e portas têm valor padrão no `docker-compose.yml`. O `.env` é opcional (modelo em `.env.example`). As imagens ficam no bloco gerado do próprio arquivo, escrito por `npm run sync`. Testes sem Docker: `npm test`. Veja [Compose de desenvolvimento](site/docs/guias/compose-dev.md).
+Frontend em `http://localhost:4200` (login do administrador de dev em `/entrar`), health em `http://localhost:8080/actuator/health`, Swagger em `http://localhost:8080/swagger-ui.html` e interface do Mailpit em http://localhost:8025. Sem `../boleto-backend`, `../boleto-migrations` ou `../boleto-frontend`, o Compose para com `unable to prepare context: path "..." not found`: clone o que falta ou defina `BACKEND_CONTEXT`, `MIGRATIONS_CONTEXT` e `FRONTEND_CONTEXT` (obrigatório em worktree). Credenciais e portas têm valor padrão no `docker-compose.yml`. O `.env` é opcional (modelo em `.env.example`). As imagens ficam no bloco gerado do próprio arquivo, escrito por `npm run sync`. Testes sem Docker: `npm test`. Veja [Compose de desenvolvimento](site/docs/guias/compose-dev.md).
 
 Só a infraestrutura (a CI do `boleto-docs` usa este comando, sem acesso aos repositórios privados) ou só a migração (guia: [Migrações do banco](site/docs/guias/migracoes.md)):
 

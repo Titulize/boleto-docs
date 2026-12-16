@@ -45,7 +45,7 @@ Para propor uma decisão, copie o [modelo](./0000-modelo.md).
 | [0032](./0032-esqueleto-do-backend.md) | Esqueleto do backend | Aceito |
 | [0033](./0033-wrapper-qualidade-e-ci-do-backend.md) | Wrapper, qualidade e CI do backend | Substituído em parte pelo 0036 |
 | [0034](./0034-servico-backend-no-compose.md) | Serviço `backend` no Compose | Substituído em parte pelo 0035 |
-| [0035](./0035-compose-sobe-a-aplicacao-inteira.md) | O Compose sobe a aplicação inteira no `up` padrão | Aceito |
+| [0035](./0035-compose-sobe-a-aplicacao-inteira.md) | O Compose sobe a aplicação inteira no `up` padrão | Substituído em parte pelo 0082 |
 | [0036](./0036-schema-real-nos-testes-do-backend.md) | Schema real do `boleto-migrations` nos testes do backend | Aceito |
 | [0037](./0037-contexto-de-tenant-por-transacao.md) | Contexto de tenant e `app.tenant_id` por transação | Aceito |
 | [0038](./0038-auditoria-com-envers.md) | Auditoria com Envers, revisão customizada e diff | Aceito |
@@ -92,3 +92,4 @@ Para propor uma decisão, copie o [modelo](./0000-modelo.md).
 | [0079](./0079-imagem-e-nginx-do-frontend.md) | Imagem e nginx do frontend | Aceito |
 | [0080](./0080-testes-qualidade-e-ci-do-frontend.md) | Testes, qualidade e CI do frontend | Aceito |
 | [0081](./0081-pagina-publica-e-seo.md) | Página pública e SEO | Aceito |
+| [0082](./0082-servico-frontend-no-compose.md) | Serviço `frontend` no Compose | Aceito |
