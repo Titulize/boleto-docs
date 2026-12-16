@@ -98,7 +98,9 @@ O alvo `migrations` foi criado na tag `v0.4.0`, que o `boleto-migrations` fixa (
 | `@openapitools/openapi-generator-cli` saiu, entrou `ng-openapi-gen` | O primeiro exige Java. O segundo roda só com Node ([ADR 0075](../adr/0075-cliente-da-api.md)) |
 | ESLint 10 com `typescript-eslint` 8.76.0 | Peer do `angular-eslint` 22.8.0 (ESLint 9 ou 10) e do `typescript-eslint` (`typescript <6.1`) |
 | Node continua em 26.13.1 | Atende o Angular 22 (`^22.22.3 \|\| ^24.15.0 \|\| >=26`). Trocar de Node mexe nos quatro repositórios, sem ganho para o frontend |
-As versões foram conferidas com `npm view` em 2026-12-16 (v0.8.0 do `boleto-docs`).
+| `@vitest/coverage-v8` 5.1.2 entra na `v0.9.0` | A cobertura do Vitest (limite de 80% de linhas, [ADR 0080](../adr/0080-testes-qualidade-e-ci-do-frontend.md)) precisa deste provedor. A versão é a mesma do `vitest` 5.1.2, que é o peer exato dele |
+
+As versões foram conferidas com `npm view` em 2026-12-16 (v0.8.0 do `boleto-docs`) e, para o `@vitest/coverage-v8`, na `v0.9.0`.
 ### nginx do frontend
 `[tools.nginx]` fixa o pacote `nginx` do Amazon Linux 2023 (`package = "nginx-1.30.6-1.amzn2023.0.1"`), usado na imagem do `boleto-frontend` ([ADR 0079](../adr/0079-imagem-e-nginx-do-frontend.md)). O repositório do AL2023 acompanha a versão da imagem, que já é fixada por digest, então a instalação é reproduzível. O alvo `frontend` recebe a variável `NGINX_PACKAGE`, que vira `ARG NGINX_PACKAGE` no `Dockerfile`. O Renovate não cobre esse pacote: ao trocar a imagem do AL2023, confira o nome do pacote com `dnf info nginx` na imagem nova.
 O serviço `frontend` do Compose ([ADR 0082](../adr/0082-servico-frontend-no-compose.md)) não acrescenta versão ao `versions.toml`: usa a imagem do `boleto-frontend`, cujo `Dockerfile` já recebe o Node, o sha256 e o pacote nginx do bloco gerado (tag `v0.8.0`).
