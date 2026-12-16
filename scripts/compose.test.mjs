@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -35,7 +36,7 @@ function services() {
 }
 // Serviços do `up` padrão (sem profile) e os que vêm de um registro (sem build local).
 const padrao = () => services().filter((s) => !/^ {4}profiles:/m.test(s.text));
-const infra = () => padrao().filter((s) => !/^ {4}build:/m.test(s.text));
+const infra = () => padrao().filter((s) => !/^ {4}build:/m.test(s.text) && s.name !== 'guarda-worktree');
 test('o compose usa o projeto boleto-dev (os volumes do dev continuam os mesmos)', () => {
   assert.match(compose, /^name: boleto-dev\s*$/m);
 });
@@ -54,7 +55,7 @@ test('só existe o compose da raiz (arquivos rastreados de compose/ foram removi
 test('o up padrão sobe infraestrutura, flyway, backend e frontend; só o site fica no profile docs', () => {
   assert.deepEqual(
     padrao().map((s) => s.name),
-    ['postgres', 'valkey', 'mailpit', 'flyway', 'backend', 'frontend'],
+    ['postgres', 'valkey', 'mailpit', 'guarda-worktree', 'flyway', 'backend', 'frontend'],
   );
   assert.deepEqual(
     infra().map((s) => s.name),
@@ -199,4 +200,87 @@ test('os valores do .env.example são os padrões do compose', () => {
   for (const [, name, def] of compose.matchAll(/\$\{([A-Z0-9_]+):-([^}]+)\}/g)) {
     assert.equal(example.get(name), def, `${name}: .env.example diferente do padrão do compose`);
   }
+});
+
+// Guarda de worktree (ADR 0083).
+const guardPath = 'docker/guarda-worktree.sh';
+test('o guarda-worktree recebe os três *_CONTEXT e a liberação, e o flyway, o backend e o frontend esperam por ele', () => {
+  const guarda = services().find((s) => s.name === 'guarda-worktree');
+  assert.ok(guarda, 'serviço guarda-worktree ausente');
+  assert.doesNotMatch(guarda.text, /^ {4}profiles:/m, 'o guarda sobe no up padrão');
+  assert.match(guarda.text, /^ {4}restart:\s*['"]?no['"]?\s*$/m);
+  assert.match(guarda.text, /^ {4}network_mode:\s*none\s*$/m);
+  assert.match(guarda.text, /^ {4}image:\s*\*postgres-image\s*$/m);
+  assert.match(guarda.text, /^ {6}- \.\/docker\/guarda-worktree\.sh:\/guarda\/guarda-worktree\.sh:ro\s*$/m);
+  for (const [nome, def] of [
+    ['BACKEND_CONTEXT', '../boleto-backend'],
+    ['MIGRATIONS_CONTEXT', '../boleto-migrations'],
+    ['FRONTEND_CONTEXT', '../boleto-frontend'],
+    ['BOLETO_PERMITIR_WORKTREE', '0'],
+  ]) {
+    assert.ok(guarda.text.includes(`      ${nome}: \${${nome}:-${def}}`), `${nome} não chega ao guarda com o mesmo padrão`);
+  }
+  for (const nome of ['flyway', 'backend', 'frontend']) {
+    const s = services().find((x) => x.name === nome);
+    assert.match(
+      s.text,
+      /^ {6}guarda-worktree:\s*\n {8}condition:\s*service_completed_successfully\s*$/m,
+      `${nome} não espera o guarda-worktree`,
+    );
+  }
+  assert.ok(existsSync(resolve(root, guardPath)), `${guardPath} ausente`);
+});
+// Roda o script de verdade com `sh` (Linux, macOS, Git Bash). Sem `sh` no PATH, o teste é pulado.
+const sh = spawnSync('sh', ['-c', 'exit 0']);
+const semSh = sh.error ? 'sh não encontrado no PATH' : false;
+function rodaGuarda(env) {
+  const r = spawnSync('sh', [resolve(root, guardPath)], {
+    env: { PATH: process.env.PATH, ...env },
+    encoding: 'utf8',
+  });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+}
+test('o guarda aceita os contextos padrão', { skip: semSh }, () => {
+  const r = rodaGuarda({
+    BACKEND_CONTEXT: '../boleto-backend',
+    MIGRATIONS_CONTEXT: '../boleto-migrations',
+    FRONTEND_CONTEXT: '../boleto-frontend',
+    BOLETO_PERMITIR_WORKTREE: '0',
+  });
+  assert.equal(r.code, 0, r.out);
+});
+test('o guarda recusa cada *_CONTEXT dentro de .worktrees, com mensagem em português', { skip: semSh }, () => {
+  const ok = {
+    BACKEND_CONTEXT: '../boleto-backend',
+    MIGRATIONS_CONTEXT: '../boleto-migrations',
+    FRONTEND_CONTEXT: '../boleto-frontend',
+    BOLETO_PERMITIR_WORKTREE: '0',
+  };
+  for (const [nome, valor] of [
+    ['FRONTEND_CONTEXT', 'C:\\ws\\boleto-frontend\\.worktrees\\task-13-cobertura'],
+    ['BACKEND_CONTEXT', '/ws/boleto-backend/.worktrees/x'],
+    ['MIGRATIONS_CONTEXT', '../boleto-migrations/.worktrees/y'],
+  ]) {
+    const r = rodaGuarda({ ...ok, [nome]: valor });
+    assert.equal(r.code, 1, `${nome} dentro de .worktrees devia falhar: ${r.out}`);
+    assert.ok(r.out.includes(`${nome}=${valor}`), `a mensagem não cita ${nome}: ${r.out}`);
+    assert.match(r.out, /ERRO: caminho de build dentro de \.worktrees/);
+    assert.match(r.out, /BOLETO_PERMITIR_WORKTREE=1/);
+  }
+});
+test('o guarda deixa passar com BOLETO_PERMITIR_WORKTREE=1 e só com o valor 1', { skip: semSh }, () => {
+  const wt = {
+    BACKEND_CONTEXT: '/ws/boleto-backend/.worktrees/x',
+    MIGRATIONS_CONTEXT: '../boleto-migrations',
+    FRONTEND_CONTEXT: '../boleto-frontend',
+  };
+  assert.equal(rodaGuarda({ ...wt, BOLETO_PERMITIR_WORKTREE: '1' }).code, 0);
+  for (const v of ['0', 'true', 'sim', '']) {
+    assert.equal(rodaGuarda({ ...wt, BOLETO_PERMITIR_WORKTREE: v }).code, 1, `valor "${v}" não deve liberar`);
+  }
+});
+test('a CI do boleto-docs exercita o guarda no Compose (padrão, recusa e liberação)', () => {
+  const ci = read('.github/workflows/ci.yml');
+  assert.match(ci, /docker compose run --rm --no-deps guarda-worktree/);
+  assert.match(ci, /BOLETO_PERMITIR_WORKTREE=1 docker compose run --rm --no-deps guarda-worktree/);
 });

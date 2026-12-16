@@ -65,7 +65,7 @@ bootstrap/bootstrap.sh             # Linux e macOS: instala
 bootstrap/bootstrap.sh doctor      # diagnostica, sem alterar nada
 ```
 
-O `install` também grava, no `settings.json` do editor, o sha256 do `gradle-wrapper.jar` (aviso de segurança da extensão Java), sem sobrescrever o que você já tem ([ADR 0061](site/docs/adr/0061-checksum-do-gradle-wrapper-no-editor.md)); `bootstrap editor-config` faz só isso. O `install` também grava o hook Git `commit-msg` (commitlint) nos repositórios `boleto-docs`, `boleto-backend`, `boleto-migrations` e `boleto-frontend` que estiverem ao lado deste, inclusive para os worktrees. O `doctor` mostra o estado do hook.
+O `install` também grava, no `settings.json` do editor, o sha256 do `gradle-wrapper.jar` (aviso de segurança da extensão Java), sem sobrescrever o que você já tem ([ADR 0061](site/docs/adr/0061-checksum-do-gradle-wrapper-no-editor.md)); `bootstrap editor-config` faz só isso. O `install` também grava o hook Git `commit-msg` (commitlint) nos repositórios `boleto-docs`, `boleto-backend`, `boleto-migrations` e `boleto-frontend` que estiverem ao lado deste, inclusive para os worktrees. O `doctor` mostra o estado do hook e as variáveis do Compose definidas no terminal (`*_CONTEXT`, `COMPOSE_*`, `*_PORT`); `bootstrap compose-env` mostra só elas ([ADR 0083](site/docs/adr/0083-recusa-de-worktree-no-compose.md)).
 
 Veja [Ambiente do desenvolvedor](site/docs/guias/ambiente-do-dev.md) para as opções e os pontos de atenção.
 
@@ -84,6 +84,7 @@ docker compose logs -f backend
 
 Frontend em `http://localhost:4200` (login do administrador de dev em `/entrar`), health em `http://localhost:8080/actuator/health`, Swagger em `http://localhost:8080/swagger-ui.html` e interface do Mailpit em http://localhost:8025. Sem `../boleto-backend`, `../boleto-migrations` ou `../boleto-frontend`, o Compose para com `unable to prepare context: path "..." not found`: clone o que falta ou defina `BACKEND_CONTEXT`, `MIGRATIONS_CONTEXT` e `FRONTEND_CONTEXT` (obrigatório em worktree). Credenciais e portas têm valor padrão no `docker-compose.yml`. O `.env` é opcional (modelo em `.env.example`). As imagens ficam no bloco gerado do próprio arquivo, escrito por `npm run sync`. Testes sem Docker: `npm test`. Veja [Compose de desenvolvimento](site/docs/guias/compose-dev.md).
 
+O Compose recusa um `BACKEND_CONTEXT`, `MIGRATIONS_CONTEXT` ou `FRONTEND_CONTEXT` dentro de `.worktrees` (serviço `guarda-worktree`), a menos que `BOLETO_PERMITIR_WORKTREE=1`. Sintoma, causa e solução: [Compose de desenvolvimento](site/docs/guias/compose-dev.md#caminho-de-build-dentro-de-worktrees) e [ADR 0083](site/docs/adr/0083-recusa-de-worktree-no-compose.md).
 Só a infraestrutura (a CI do `boleto-docs` usa este comando, sem acesso aos repositórios privados) ou só a migração (guia: [Migrações do banco](site/docs/guias/migracoes.md)):
 
 ```bash

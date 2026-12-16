@@ -21,6 +21,7 @@
 # Sem ../boleto-backend, ../boleto-migrations ou ../boleto-frontend, o build falha com `unable to prepare
 # context: path "..." not found`. Em worktree do git esse caminho não resolve: aponte BACKEND_CONTEXT,
 # MIGRATIONS_CONTEXT e FRONTEND_CONTEXT para os diretórios dos repositórios (modelo em .env.example).
+# O serviço guarda-worktree recusa um desses caminhos dentro de .worktrees, a menos que BOLETO_PERMITIR_WORKTREE=1
 #
 # As imagens (tag e digest) ficam no bloco gerado abaixo, escrito pela sincronização a partir
 # do versions.toml (npm run sync). Nunca edite o bloco: a CI falha se ele divergir.
@@ -88,6 +89,23 @@ services:
       timeout: 5s
       retries: 20
       start_period: 5s
+  # Guarda de worktree (ADR 0083): recusa BACKEND_CONTEXT, MIGRATIONS_CONTEXT ou FRONTEND_CONTEXT dentro de
+  # .worktrees, a menos que BOLETO_PERMITIR_WORKTREE=1. Roda uma vez (sai com 0) antes do flyway, do backend
+  # e do frontend. Reusa a imagem do postgres (já baixada) só pelo `sh`. Não impede o build: o Compose
+  # constrói as imagens antes de iniciar qualquer container (ver o guia compose-dev).
+  guarda-worktree:
+    image: *postgres-image
+    entrypoint: ['sh', '/guarda/guarda-worktree.sh']
+    restart: 'no'
+    network_mode: none
+    read_only: true
+    volumes:
+      - ./docker/guarda-worktree.sh:/guarda/guarda-worktree.sh:ro
+    environment:
+      BACKEND_CONTEXT: ${BACKEND_CONTEXT:-../boleto-backend}
+      MIGRATIONS_CONTEXT: ${MIGRATIONS_CONTEXT:-../boleto-migrations}
+      FRONTEND_CONTEXT: ${FRONTEND_CONTEXT:-../boleto-frontend}
+      BOLETO_PERMITIR_WORKTREE: ${BOLETO_PERMITIR_WORKTREE:-0}
   # Migrações do banco (boleto-migrations): executa uma vez e sai (código 0) a cada `up`; o backend
   # espera por ela. Para rodar só a migração use `docker compose run --build --rm flyway`. Não use
   # `up --exit-code-from flyway`: implica --abort-on-container-exit e para o postgres no fim.
@@ -97,6 +115,8 @@ services:
       context: ${MIGRATIONS_CONTEXT:-../boleto-migrations}
     image: boleto-migrations:dev
     depends_on:
+      guarda-worktree:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     restart: 'no'
@@ -115,6 +135,8 @@ services:
       context: ${BACKEND_CONTEXT:-../boleto-backend}
     image: boleto-backend:dev
     depends_on:
+      guarda-worktree:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       flyway:
@@ -177,6 +199,8 @@ services:
       context: ${FRONTEND_CONTEXT:-../boleto-frontend}
     image: boleto-frontend:dev
     depends_on:
+      guarda-worktree:
+        condition: service_completed_successfully
       backend:
         condition: service_healthy
     restart: 'no'
