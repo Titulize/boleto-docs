@@ -100,6 +100,13 @@ test('o backend sobe sem profile, em 127.0.0.1, depois do banco saudável e da m
     assert.equal(bytes.length, 32, nome + ' precisa ter 32 bytes');
     assert.ok(bytes.toString('utf8').startsWith('DEV-ONLY-'), nome + ' deve ser a constante pública de dev, nunca uma chave real');
   }
+  // Chave das configurações (ADR 0065): própria, constante pública de dev, versão atual 1.
+  assert.match(backend.text, /^ {6}BOLETO_CONFIG_VERSAO_ATUAL:\s*'1'\s*$/m);
+  const config = backend.text.match(/^ {6}BOLETO_CONFIG_CHAVES_1:\s*\$\{BOLETO_CONFIG_CHAVES_1:-([A-Za-z0-9+/=]+)\}\s*$/m);
+  assert.ok(config, 'BOLETO_CONFIG_CHAVES_1 sem valor padrão de dev');
+  const bytesConfig = Buffer.from(config[1], 'base64');
+  assert.equal(bytesConfig.length, 32, 'BOLETO_CONFIG_CHAVES_1 precisa ter 32 bytes');
+  assert.ok(bytesConfig.toString('utf8').startsWith('DEV-ONLY-'), 'BOLETO_CONFIG_CHAVES_1 deve ser a constante pública de dev');
   assert.match(backend.text, /^ {4}healthcheck:/m);
   // Imagem construída localmente (build), por isso sem âncora do bloco gerado.
   assert.match(backend.text, /^ {4}image:\s*boleto-backend:dev\s*$/m);

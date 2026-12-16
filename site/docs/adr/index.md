@@ -72,3 +72,13 @@ Para propor uma decisão, copie o [modelo](./0000-modelo.md).
 | [0059](./0059-profile-observability-otel-lgtm.md) | Profile observability com otel-lgtm | Aceito |
 | [0060](./0060-erros-do-spring-em-portugues.md) | Erros herdados do Spring em português | Aceito |
 | [0061](./0061-checksum-do-gradle-wrapper-no-editor.md) | Checksum do Gradle wrapper no editor | Aceito |
+| [0062](./0062-versionamento-da-api.md) | Versionamento da API | Aceito |
+| [0063](./0063-paginacao-filtros-e-ordenacao.md) | Paginação, filtros e ordenação | Aceito |
+| [0064](./0064-v4-painel-administrativo.md) | V4, painel administrativo | Aceito |
+| [0065](./0065-cifragem-das-configuracoes.md) | Cifragem das configurações | Aceito |
+| [0066](./0066-regras-de-protecao.md) | Regras de proteção do painel | Aceito |
+| [0067](./0067-catalogo-de-telas-e-auditoria.md) | Catálogo de telas, auditoria da tela e telas novas | Aceito |
+| [0068](./0068-provisionamento-de-empresa-gestora.md) | Provisionamento de empresa gestora pela plataforma | Aceito |
+| [0069](./0069-openapi-do-painel.md) | OpenAPI do painel | Aceito |
+| [0070](./0070-empresa-cliente.md) | Empresa cliente | Aceito |
+| [0071](./0071-a-base-e-o-produto.md) | A base é o produto | Aceito |

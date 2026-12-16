@@ -9,7 +9,7 @@ Toda resposta de erro da API usa Problem Details ([RFC 9457](https://www.rfc-edi
 
 ## Formato
 
-Exemplo ilustrativo (os valores são de exemplo; ainda não há endpoint de negócio):
+Exemplo ilustrativo (os valores são de exemplo):
 
 ```json
 {
@@ -44,6 +44,10 @@ O servidor gera o `traceId`. O cabeçalho `X-Trace-Id` enviado pelo cliente é i
 | [`NAO_ENCONTRADO`](#nao_encontrado) | 404 | Recurso inexistente (ou de outro tenant) |
 | [`CONFLITO`](#conflito) | 409 | Violação de unicidade |
 | [`VERSAO_DESATUALIZADA`](#versao_desatualizada) | 409 | O registro mudou desde a leitura (bloqueio otimista) |
+| [`ULTIMO_ADMINISTRADOR`](#ultimo_administrador) | 409 | A operação deixaria a empresa sem administrador ativo |
+| [`AUTOACAO_PROIBIDA`](#autoacao_proibida) | 409 | O usuário tentou bloquear, inativar ou trocar os perfis de si mesmo |
+| [`PERFIL_EM_USO`](#perfil_em_uso) | 409 | Inativar um perfil que ainda está com usuários |
+| [`PERFIL_DO_SISTEMA`](#perfil_do_sistema) | 409 | Editar, inativar ou mudar as permissões de um perfil do sistema |
 | [`NAO_AUTENTICADO`](#nao_autenticado) | 401 | Sem token Bearer válido |
 | [`CREDENCIAIS_INVALIDAS`](#credenciais_invalidas) | 401 | Login recusado |
 | [`TOKEN_INVALIDO`](#token_invalido) | 401 | Token expirado, adulterado ou de sessão revogada |
@@ -55,11 +59,24 @@ O servidor gera o `traceId`. O cabeçalho `X-Trace-Id` enviado pelo cliente é i
 | [`SERVIDOR_INDISPONIVEL`](#servidor_indisponivel) | 503 | Dependência necessária fora do ar (Valkey) |
 | [`ERRO_INTERNO`](#erro_interno) | 500 | Falha inesperada |
 
-Os sete códigos de autenticação e permissão vêm do Task 9 e os dois de senha vêm do Task 10 ([Autenticação e autorização](./autenticacao.md)).
+Os sete códigos de autenticação e permissão vêm do Task 9 e os dois de senha vêm do Task 10 ([Autenticação e autorização](./autenticacao.md)). Os quatro códigos de proteção (`ULTIMO_ADMINISTRADOR`, `AUTOACAO_PROIBIDA`, `PERFIL_EM_USO` e `PERFIL_DO_SISTEMA`) vêm do Task 12 ([ADR 0066](../adr/0066-regras-de-protecao.md)).
 
 ### VALIDACAO {#validacao}
 
-Um ou mais campos não passaram na validação. A lista `erros` diz quais. Corrija os campos e envie de novo.
+Um ou mais campos não passaram na validação. A lista `erros` diz quais. Corrija os campos e envie de novo. As mensagens saem em português ("não deve ser nulo"), porque o backend fixa o idioma `pt-BR`.
+
+Também dão `VALIDACAO`, sem a lista `erros` e com o `detail` dizendo o problema, os erros de parâmetro de lista e de regra sobre o corpo ([ADR 0063](../adr/0063-paginacao-filtros-e-ordenacao.md)):
+
+| Situação | `detail` (exemplo) |
+|---|---|
+| `pagina` negativa | O parâmetro 'pagina' não pode ser negativo. |
+| `tamanho` fora de 1 a 100 | O parâmetro 'tamanho' deve estar entre 1 e 100. |
+| `ordenar` com campo fora da lista | Não é possível ordenar por 'x'. Campos aceitos: criadoEm, email, nome, situacao. |
+| `ordenar` mal formado | O parâmetro 'ordenar' deve ter o formato campo,asc ou campo,desc. |
+| `situacao` desconhecida | Situação inválida. Valores aceitos: ATIVO, INATIVO. |
+| CNPJ com dígito verificador errado | CNPJ inválido. |
+| Tela exclusiva da plataforma na matriz de uma empresa comum | A tela X é exclusiva da plataforma e não vale para esta empresa. |
+| `incluir`, `alterar` ou `excluir` sem `visualizar` | Na tela X, incluir, alterar e excluir exigem visualizar. |
 
 ### REQUISICAO_INVALIDA {#requisicao_invalida}
 
@@ -86,15 +103,31 @@ O recurso não existe para o tenant do usuário. O `detail` de uma rota inexiste
 
 ### CONFLITO {#conflito}
 
-Já existe um registro com os mesmos dados (violação de unicidade). O texto é fixo: "Já existe um registro com os mesmos dados." No cadastro de usuário, e-mail ou CPF repetido e reenvio de convite para usuário que não é `CONVIDADO` também dão 409, com texto próprio e sem o valor em conflito. A API não devolve o valor em conflito, porque ele pode ser um dado pessoal, como o e-mail.
+Já existe um registro com os mesmos dados (violação de unicidade), ou a transição pedida não vale para a situação atual (por exemplo, inativar o que já está inativo). No painel, também dão `CONFLITO`: nome de perfil repetido, CNPJ repetido na mesma empresa gestora ou empresa cliente, chave de configuração repetida, inativar a empresa da plataforma e atribuir perfil inativo. Cada um tem texto próprio. Na violação de unicidade o texto é fixo: "Já existe um registro com os mesmos dados." No cadastro de usuário, e-mail ou CPF repetido e reenvio de convite para usuário que não é `CONVIDADO` também dão 409, com texto próprio e sem o valor em conflito. A API não devolve o valor em conflito, porque ele pode ser um dado pessoal, como o e-mail.
 
 ### VERSAO_DESATUALIZADA {#versao_desatualizada}
 
 Outra operação alterou o registro depois da leitura. Recarregue o registro e refaça a alteração.
 
+### ULTIMO_ADMINISTRADOR {#ultimo_administrador}
+
+A operação deixaria a empresa sem nenhum usuário ativo com perfil do sistema. Bloquear, inativar ou retirar o perfil do sistema do último administrador dá este erro. Defina outro administrador antes. O `detail` é "A empresa precisa de ao menos um administrador ativo. Defina outro antes.".
+
+### AUTOACAO_PROIBIDA {#autoacao_proibida}
+
+Ninguém bloqueia, inativa nem troca os próprios perfis. Peça a outro administrador. Para a plataforma que assumiu uma empresa, vale o usuário do token. O `detail` diz a ação, como "Você não pode trocar os perfis do seu próprio usuário.".
+
+### PERFIL_EM_USO {#perfil_em_uso}
+
+O perfil está atribuído a usuário `ATIVO`, `CONVIDADO` ou `BLOQUEADO`. Troque os perfis desses usuários e tente de novo. O `detail` traz a quantidade de usuários.
+
+### PERFIL_DO_SISTEMA {#perfil_do_sistema}
+
+"Administrador da plataforma" e "Administrador da empresa" são perfis do sistema: a API não os renomeia, não os inativa e não muda as permissões deles. Telas novas chegam a eles por migração.
+
 ### ERRO_INTERNO {#erro_interno}
 
-Falha inesperada no servidor. O `detail` é fixo e não traz a causa. Informe o `traceId`: o log do servidor registra a classe da exceção com esse identificador.
+Falha inesperada no servidor. O `detail` é fixo e não traz a causa. Informe o `traceId`: o log do servidor registra a classe da exceção com esse identificador. Uma exceção é o provisionamento de empresa: se o primeiro acesso falha depois de a empresa ser criada, o `detail` diz que a empresa ficou inativa ([ADR 0068](../adr/0068-provisionamento-de-empresa-gestora.md)).
 
 ### NAO_AUTENTICADO {#nao_autenticado}
 
