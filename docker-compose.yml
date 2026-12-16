@@ -148,6 +148,10 @@ services:
       BOLETO_PII_CPF_CHAVES_1: ${BOLETO_PII_CPF_CHAVES_1:-REVWLU9OTFktY2hhdmUtY3BmLW5hby1lLXNlZ3JlZG8=}
       BOLETO_PII_CPF_VERSAO_ATUAL: '1'
       BOLETO_PII_CPF_INDICE_CHAVE: ${BOLETO_PII_CPF_INDICE_CHAVE:-REVWLU9OTFktaW5kaWNlLWNwZi1zZW0tc2VncmVkbyE=}
+      # Valores sensíveis das configurações (ADR 0065). Chave própria, separada da do CPF, e também CONSTANTE
+      # DE DESENVOLVIMENTO pública (os bytes são o texto legível "DEV-ONLY-..."). Em produção vem do cofre.
+      BOLETO_CONFIG_CHAVES_1: ${BOLETO_CONFIG_CHAVES_1:-REVWLU9OTFktY2hhdmUtY29uZmlndXJhY2FvLWRldiE=}
+      BOLETO_CONFIG_VERSAO_ATUAL: '1'
       # Observabilidade (ADR 0057 e 0059). Desligada por padrão: sem o profile observability nada é enviado e
       # nenhum erro de exportador aparece. Para ligar: COMPOSE_PROFILES=observability e BOLETO_OTEL_ATIVO=true.
       # O endpoint OTLP só existe na rede interna do Compose (as portas 4317 e 4318 não são publicadas).

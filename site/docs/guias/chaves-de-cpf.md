@@ -1,6 +1,6 @@
 ---
 sidebar_position: 7
-title: Chaves de CPF
+title: Chaves de CPF e de configurações
 ---
 
 # Chaves do CPF cifrado
@@ -56,3 +56,16 @@ A chave do índice não tem versão. Trocá-la exige decifrar o CPF de todas as 
 ## Produção
 
 Em produção as chaves vêm do cofre (KMS e Secrets Manager, [ADR 0015](../adr/0015-lgpd.md)) e chegam ao backend por variável de ambiente. Isso está fora da Fase 1. Faça backup das chaves em local separado do banco: sem a chave, o CPF cifrado não se recupera.
+## Chaves das configurações (Task 12)
+
+Os valores sensíveis das configurações usam outra chave, com o mesmo algoritmo (AES-256-GCM) e a mesma rotação por versão ([ADR 0065](../adr/0065-cifragem-das-configuracoes.md)). A chave é separada da do CPF de propósito.
+
+| Variável | Para que serve |
+|---|---|
+| `BOLETO_CONFIG_CHAVES_1` | Chave da versão 1: 32 bytes em Base64. Ao rotacionar, acrescente `_2`, `_3` e assim por diante |
+| `BOLETO_CONFIG_VERSAO_ATUAL` | Versão que cifra as gravações novas (`1`) |
+
+- Sem chave e sem `BOLETO_PII_GERAR_CHAVES_EFEMERAS=true`, o backend não sobe e diz qual variável falta.
+- O Compose define a constante pública de dev `DEV-ONLY-...` (`npm test` confere), e o profile `dev` do backend tem a mesma. Valem as regras de "O que não fazer" acima.
+- Rotação: publique a `_2`, aponte `BOLETO_CONFIG_VERSAO_ATUAL` para `2` e reinicie. Um valor antigo continua legível e passa para a versão 2 quando alguém o regrava pela API. Antes de retirar a `_1`, confirme que nenhuma linha usa `chave_versao = 1` em `boleto.configuracao`. O runbook de recifragem em lote entra no Task 17.
+- Perder a chave de uma versão torna ilegíveis os valores gravados com ela.
