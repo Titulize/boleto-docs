@@ -51,10 +51,10 @@ test('só existe o compose da raiz (arquivos rastreados de compose/ foram removi
   ])
     assert.ok(!existsSync(resolve(root, p)), `${p} foi removido (ADR 0022)`);
 });
-test('o up padrão sobe infraestrutura, flyway e backend; só o site fica no profile docs', () => {
+test('o up padrão sobe infraestrutura, flyway, backend e frontend; só o site fica no profile docs', () => {
   assert.deepEqual(
     padrao().map((s) => s.name),
-    ['postgres', 'valkey', 'mailpit', 'flyway', 'backend'],
+    ['postgres', 'valkey', 'mailpit', 'flyway', 'backend', 'frontend'],
   );
   assert.deepEqual(
     infra().map((s) => s.name),
@@ -113,6 +113,22 @@ test('o backend sobe sem profile, em 127.0.0.1, depois do banco saudável e da m
   assert.match(backend.text, /^ {6}SPRING_DATASOURCE_USERNAME:\s*boleto_app\s*$/m);
 });
 
+test('o frontend sobe sem profile, em 127.0.0.1:4200, depois do backend saudável (ADR 0082)', () => {
+  const frontend = services().find((s) => s.name === 'frontend');
+  assert.ok(frontend, 'serviço frontend ausente');
+  assert.doesNotMatch(frontend.text, /^ {4}profiles:/m, 'o frontend sobe no up padrão (ADR 0082)');
+  assert.match(frontend.text, /^ {4}restart:\s*['"]?no['"]?\s*$/m);
+  assert.match(frontend.text, /^ {6}context:\s*\$\{FRONTEND_CONTEXT:-\.\.\/boleto-frontend\}\s*$/m);
+  assert.match(frontend.text, /^ {4}image:\s*boleto-frontend:dev\s*$/m);
+  assert.match(frontend.text, /^ {6}- '127\.0\.0\.1:\$\{FRONTEND_PORT:-4200\}:8080'\s*$/m);
+  assert.match(frontend.text, /^ {6}backend:\s*\n {8}condition:\s*service_healthy\s*$/m);
+  assert.match(frontend.text, /^ {6}FRONTEND_API_BASE_URL:\s*\/api\s*$/m, 'mesma origem por proxy (ADR 0076)');
+  assert.match(frontend.text, /^ {6}FRONTEND_BACKEND_URL:\s*http:\/\/backend:8080\s*$/m);
+  assert.match(frontend.text, /^ {4}healthcheck:/m);
+  assert.doesNotMatch(frontend.text, /PASSWORD|SENHA|SECRET|CHAVE/i, 'o config.json do frontend é público: sem segredo (ADR 0077)');
+  assert.equal(example.get('FRONTEND_PORT'), '4200');
+  assert.equal(example.get('BOLETO_APP_URL_BASE'), 'http://localhost:4200', 'o link do e-mail aponta para o frontend');
+});
 test('o otel-lgtm só sobe no profile observability, com imagem por digest, Grafana em 127.0.0.1 e login', () => {
   const lgtm = services().find((s) => s.name === 'otel-lgtm');
   assert.ok(lgtm, 'serviço otel-lgtm ausente');

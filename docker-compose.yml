@@ -1,8 +1,9 @@
 # Compose do boleto-docs, na raiz do repositório. Só use os comandos padrão do Docker Compose:
 #
-#   docker compose up -d           sobe PostgreSQL, Valkey, Mailpit, a migração (flyway) e o backend
-#                                  (constrói as imagens no primeiro uso; precisa de ../boleto-backend
-#                                  e ../boleto-migrations ao lado deste repositório)
+#   docker compose up -d           sobe PostgreSQL, Valkey, Mailpit, a migração (flyway), o backend e o
+#                                  frontend em http://localhost:4200 (constrói as imagens no primeiro uso;
+#                                  precisa de ../boleto-backend, ../boleto-migrations e ../boleto-frontend
+#                                  ao lado deste repositório)
 #   docker compose up -d --build   reconstrói as imagens depois de mudar o backend ou as migrações
 #   docker compose down            derruba tudo e mantém os dados
 #   docker compose down -v         derruba tudo e apaga os dados
@@ -17,9 +18,9 @@
 #       Para o backend enviar dados, ligue também BOLETO_OTEL_ATIVO=true (no .env). Um profile não muda o
 #       ambiente de outro serviço, por isso são dois ajustes (ADR 0059). Grafana em http://127.0.0.1:3001
 #
-# Sem ../boleto-backend ou ../boleto-migrations, o build falha com `unable to prepare context: path
-# "..." not found`. Em worktree do git esse caminho não resolve: aponte BACKEND_CONTEXT e
-# MIGRATIONS_CONTEXT para os diretórios dos repositórios (modelo em .env.example).
+# Sem ../boleto-backend, ../boleto-migrations ou ../boleto-frontend, o build falha com `unable to prepare
+# context: path "..." not found`. Em worktree do git esse caminho não resolve: aponte BACKEND_CONTEXT,
+# MIGRATIONS_CONTEXT e FRONTEND_CONTEXT para os diretórios dos repositórios (modelo em .env.example).
 #
 # As imagens (tag e digest) ficam no bloco gerado abaixo, escrito pela sincronização a partir
 # do versions.toml (npm run sync). Nunca edite o bloco: a CI falha se ele divergir.
@@ -28,8 +29,9 @@
 #
 # O schema e as roles do banco são do boleto-migrations, aplicados pelo serviço flyway (execução
 # única, ADR 0027). O backend espera o banco saudável e a migração concluída (ADR 0034). Os dois
-# sobem no `up` padrão (ADR 0035, que substitui em parte os ADRs 0022 e 0034). O site (docs) e a
-# observabilidade local (observability, ADR 0059) ficam em profiles: o `up` padrão não os sobe.
+# sobem no `up` padrão (ADR 0035, que substitui em parte os ADRs 0022 e 0034), e o frontend também
+# (ADR 0082). O site (docs) e a observabilidade local (observability, ADR 0059) ficam em profiles: o
+# `up` padrão não os sobe.
 name: boleto-dev
 
 # >>> platform-versions
@@ -166,6 +168,30 @@ services:
       timeout: 5s
       retries: 20
       start_period: 60s
+  # SPA Angular servida pelo nginx (boleto-frontend, ADR 0079). Espera o backend saudável porque o nginx
+  # repassa /api/ para ele (mesma origem, ADR 0076). Em worktree use FRONTEND_CONTEXT. A configuração em
+  # runtime (ADR 0077) vem das variáveis FRONTEND_*: nenhum segredo entra nela. Para trocar a porta, ajuste
+  # também BOLETO_APP_URL_BASE, que é a base dos links dos e-mails do backend.
+  frontend:
+    build:
+      context: ${FRONTEND_CONTEXT:-../boleto-frontend}
+    image: boleto-frontend:dev
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: 'no'
+    ports:
+      - '127.0.0.1:${FRONTEND_PORT:-4200}:8080'
+    environment:
+      FRONTEND_API_BASE_URL: /api
+      FRONTEND_AMBIENTE: dev
+      FRONTEND_BACKEND_URL: http://backend:8080
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:8080/healthz >/dev/null || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   # Site de documentação (Docusaurus). Só sobe com o profile docs (--profile docs), para que o
   # `docker compose up -d` padrão não construa o site.

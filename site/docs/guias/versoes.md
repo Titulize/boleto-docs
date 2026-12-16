@@ -101,6 +101,8 @@ O alvo `migrations` foi criado na tag `v0.4.0`, que o `boleto-migrations` fixa (
 As versões foram conferidas com `npm view` em 2026-12-16 (v0.8.0 do `boleto-docs`).
 ### nginx do frontend
 `[tools.nginx]` fixa o pacote `nginx` do Amazon Linux 2023 (`package = "nginx-1.30.6-1.amzn2023.0.1"`), usado na imagem do `boleto-frontend` ([ADR 0079](../adr/0079-imagem-e-nginx-do-frontend.md)). O repositório do AL2023 acompanha a versão da imagem, que já é fixada por digest, então a instalação é reproduzível. O alvo `frontend` recebe a variável `NGINX_PACKAGE`, que vira `ARG NGINX_PACKAGE` no `Dockerfile`. O Renovate não cobre esse pacote: ao trocar a imagem do AL2023, confira o nome do pacote com `dnf info nginx` na imagem nova.
+O serviço `frontend` do Compose ([ADR 0082](../adr/0082-servico-frontend-no-compose.md)) não acrescenta versão ao `versions.toml`: usa a imagem do `boleto-frontend`, cujo `Dockerfile` já recebe o Node, o sha256 e o pacote nginx do bloco gerado (tag `v0.8.0`).
+
 ## Atualizando uma versão
 
 1. Abra um PR no `boleto-docs` alterando o `versions.toml`. O Renovate também abre esses PRs toda segunda-feira.
