@@ -23,7 +23,7 @@ O [ADR 0078](./0078-sessao-no-navegador.md) diz que o frontend só reflete `/aut
 ## Consequências
 
 - O frontend não tem tabela própria de permissões nem decide tenant. Quem adultera o guard no navegador só vê uma tela vazia, porque o backend recusa as chamadas.
-- Toda tela nova do painel precisa de `...exigePermissao(...)` na rota, de um teste do caso sem permissão indo a `/sem-acesso` e do código da tela em `core/menu/menu-rotas.ts`. O roteiro está no README do `boleto-frontend` e em [Frontend](../arquitetura/frontend.md#como-declarar-a-permissão-de-uma-rota-nova).
+- Toda tela nova do painel precisa de `...exigePermissao(...)` na rota, de um teste do caso sem permissão indo a `/sem-acesso` e do código da tela em `core/menu/menu-rotas.ts`. O roteiro está no README do `boleto-frontend` e em [Frontend](../arquitetura/frontend.md#guards-e-como-declarar-a-permissão-de-uma-rota-nova).
 - O nome da empresa na barra depende de permissões que nem todo perfil tem. O texto de contingência é intencional.
 
 ## Alternativas consideradas
