@@ -195,6 +195,7 @@ typescript_eslint = { package = "typescript-eslint", version = "8.76.0" }
 angular_eslint = { package = "angular-eslint", version = "22.8.0" }
 prettier = { package = "prettier", version = "3.10.3" }
 vitest = { package = "vitest", version = "5.1.2" }
+vitest_coverage_v8 = { package = "@vitest/coverage-v8", version = "5.1.2" }
 jsdom = { package = "jsdom", version = "31.3.0" }
 playwright = { package = "@playwright/test", version = "1.66.0" }
 axe_playwright = { package = "@axe-core/playwright", version = "4.14.1" }
