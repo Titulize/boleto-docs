@@ -114,9 +114,12 @@ Todas as falhas da tarefa, inclusive as corrigidas.
 - Os testes de `sh` do `npm test` são pulados quando não há `sh` no `PATH` (PowerShell no Windows sem Git Bash). Rodam na CI Linux. Localmente foram rodados com o `sh` do Git Bash.
 - O PR #28 não teve falha de CI.
 
+**Documentação (este registro)**
+- O primeiro build do site no Docker falhou: `<execucao>` escrito fora de crase num arquivo MDX foi lido como tag JSX. Corrigido na mesma branch, com o texto entre crases, e o build seguinte passou.
+
 **Observações das revisões**
 
-- A mensagem do commit `e0e96e7` não registra o resultado do commitlint. A CI valida as mensagens do PR e o hook `commit-msg` roda em cada commit.
+- A mensagem do commit `e0e96e7` (do `boleto-frontend`) não registra o resultado do commitlint. A CI valida as mensagens do PR e o hook `commit-msg` roda em cada commit.
 - Existia a imagem `boleto-frontend:task14-a2`, de outra etapa e fora do projeto da demonstração.
 
 ## Decisões e desvios do plano
