@@ -12,7 +12,7 @@ O `boleto-frontend` precisa de testes unitários e de ponta a ponta, lint, limit
 - **Acessibilidade:** axe-core no E2E (foco, rótulos, contraste).
 - **Lint e formato:** ESLint 10 com angular-eslint e typescript-eslint, Prettier 3.
 - **Orçamento de bundle:** `initial` com aviso em 600 kB e erro em 900 kB. A página pública é leve e o painel carrega sob demanda.
-- **Cobertura:** limite de 80% de linhas em `core` e `layout`.
+- **Cobertura:** limite de 80% de linhas em `core` e `layout`. Ativo desde a tag `v0.9.0` (`@vitest/coverage-v8`), com `npm run test:cobertura` na CI. O código gerado em `src/app/api` fica de fora. Cobertura real na entrada: 93,18%.
 - **CI (`ci.yml`):**
 | Job | Passos |
 |---|---|
